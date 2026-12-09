@@ -3,179 +3,136 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-function renderInline(text: string): ReactNode[] {
+type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[] };
+type Provider = { id: string; name: string; model: string };
+const MODES = [
+  ["debate", "Debate", "Challenge claims and expose weak assumptions."],
+  ["open_council", "Open Council", "Independent views, then constructive replies."],
+  ["research", "Research", "Evidence, uncertainty and verification."],
+  ["expert", "Expert", "Specialist analysis and technical trade-offs."],
+  ["decision", "Decision", "Compare options and recommend a path."],
+  ["autonomous", "Autonomous", "Structure the problem and propose next steps."],
+  ["trading_council", "Trading Council", "Market structure, catalysts and risk."],
+] as const;
+
+function inline(text: string): ReactNode[] {
   const pattern = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\x60[^\x60]+\x60)/g;
-  return text.split(pattern).filter(Boolean).map((part, index) => {
-    if ((part.startsWith("**") && part.endsWith("**")) || (part.startsWith("__") && part.endsWith("__"))) {
-      return <strong key={index}>{part.slice(2, -2)}</strong>;
-    }
-    if ((part.startsWith("*") && part.endsWith("*")) || (part.startsWith("_") && part.endsWith("_"))) {
-      return <em key={index}>{part.slice(1, -1)}</em>;
-    }
-    if (part.startsWith("`") && part.endsWith("`")) {
-      return <code key={index}>{part.slice(1, -1)}</code>;
-    }
+  return text.split(pattern).filter(Boolean).map((part, i) => {
+    if ((part.startsWith("**") && part.endsWith("**")) || (part.startsWith("__") && part.endsWith("__"))) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    if ((part.startsWith("*") && part.endsWith("*")) || (part.startsWith("_") && part.endsWith("_"))) return <em key={i}>{part.slice(1, -1)}</em>;
+    if (part.startsWith("`") && part.endsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
     return part;
   });
 }
 
 function renderMarkdown(source: string): ReactNode {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
-  const blocks: ReactNode[] = [];
-  let paragraph: string[] = [];
-  let listItems: string[] = [];
-  let listKind: "ul" | "ol" | null = null;
-
-  const flushParagraph = () => {
-    if (paragraph.length) {
-      blocks.push(<p key={`p-${blocks.length}`}>{renderInline(paragraph.join(" "))}</p>);
-      paragraph = [];
+  const out: ReactNode[] = [];
+  let paragraph: string[] = [], list: string[] = [], listType: "ul" | "ol" | null = null;
+  const flushP = () => { if (paragraph.length) { out.push(<p key={out.length}>{inline(paragraph.join(" "))}</p>); paragraph = []; } };
+  const flushL = () => { if (list.length && listType) { const Tag = listType; out.push(<Tag key={out.length}>{list.map((x,i)=><li key={i}>{inline(x)}</li>)}</Tag>); } list=[]; listType=null; };
+  for (let i=0; i<lines.length; i++) {
+    const line=lines[i], t=line.trim();
+    if (t.startsWith("```")) {
+      flushP(); flushL(); const code: string[]=[]; i++;
+      while (i<lines.length && !lines[i].trim().startsWith("```")) code.push(lines[i++]);
+      out.push(<pre key={out.length}><code>{code.join("\n")}</code></pre>); continue;
     }
-  };
-  const flushList = () => {
-    if (listItems.length && listKind) {
-      const List = listKind;
-      blocks.push(<List key={`list-${blocks.length}`}>{listItems.map((item, index) => <li key={index}>{renderInline(item)}</li>)}</List>);
+    if (!t) { flushP(); flushL(); continue; }
+    if (/^(\|?\s*:?-{3,}:?\s*\|)+$/.test(t)) continue;
+    if (t.includes("|") && i+1<lines.length && /^[\s|:-]+$/.test(lines[i+1].trim())) {
+      flushP(); flushL();
+      const rows=[t,...lines.slice(i+2).filter(x=>x.trim().includes("|") && x.trim())];
+      const cells=(s:string)=>s.replace(/^\|/,"").replace(/\|$/,"").split("|").map(x=>x.trim());
+      out.push(<div className="table-wrap" key={out.length}><table><tbody>{rows.map((row,ri)=><tr key={ri}>{cells(row).map((cell,ci)=>ri===0?<th key={ci}>{inline(cell)}</th>:<td key={ci}>{inline(cell)}</td>)}</tr>)}</tbody></table></div>);
+      i += rows.length-1; continue;
     }
-    listItems = [];
-    listKind = null;
-  };
-
-  lines.forEach((line) => {
-    const trimmed = line.trim();
-    const unordered = trimmed.match(/^[-*+]\s+(.+)$/);
-    const ordered = trimmed.match(/^\d+[.)]\s+(.+)$/);
-    if (!trimmed) { flushParagraph(); flushList(); return; }
-    if (/^(---+|\*\*\*+|___+)$/.test(trimmed)) {
-      flushParagraph(); flushList(); blocks.push(<hr key={`hr-${blocks.length}`} />); return;
-    }
-    const heading = trimmed.match(/^(#{1,4})\s+(.+)$/);
-    if (heading) {
-      flushParagraph(); flushList();
-      const level = heading[1].length;
-      const content = renderInline(heading[2]);
-      if (level === 1) blocks.push(<h3 key={blocks.length}>{content}</h3>);
-      else if (level === 2) blocks.push(<h4 key={blocks.length}>{content}</h4>);
-      else blocks.push(<h5 key={blocks.length}>{content}</h5>);
-      return;
-    }
-    if (unordered || ordered) {
-      flushParagraph();
-      const kind = unordered ? "ul" : "ol";
-      if (listKind && listKind !== kind) flushList();
-      listKind = kind;
-      listItems.push((unordered || ordered)![1]);
-      return;
-    }
-    flushList();
-    paragraph.push(trimmed);
-  });
-  flushParagraph();
-  flushList();
-  return <>{blocks}</>;
+    if (/^(---+|\*\*\*+|___+)$/.test(t)) { flushP(); flushL(); out.push(<hr key={out.length}/>); continue; }
+    const h=t.match(/^(#{1,4})\s+(.+)$/);
+    if (h) { flushP(); flushL(); out.push(<h3 key={out.length}>{inline(h[2])}</h3>); continue; }
+    if (t.startsWith(">")) { flushP(); flushL(); out.push(<blockquote key={out.length}>{inline(t.replace(/^>\s?/,""))}</blockquote>); continue; }
+    const ul=t.match(/^[-*+]\s+(.+)$/), ol=t.match(/^\d+[.)]\s+(.+)$/);
+    if (ul || ol) { flushP(); const kind=ul?"ul":"ol"; if (listType && listType!==kind) flushL(); listType=kind; list.push((ul||ol)![1]); continue; }
+    flushL(); paragraph.push(t);
+  }
+  flushP(); flushL();
+  return <>{out}</>;
 }
 
-type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[] };
-type Provider = { id: string; name: string; model: string };
-const API = "";
-
 export default function Home() {
-  const [prompt, setPrompt] = useState("");
-  const [mode, setMode] = useState("roundtable");
-  const [rounds, setRounds] = useState(1);
-  const [messages, setMessages] = useState<CouncilMessage[]>([]);
-  const [providers, setProviders] = useState<Provider[]>([]);
-  const [apiReady, setApiReady] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const abortRef = useRef<AbortController | null>(null);
+  const [prompt,setPrompt]=useState("");
+  const [mode,setMode]=useState("open_council");
+  const [rounds,setRounds]=useState(1);
+  const [messages,setMessages]=useState<CouncilMessage[]>([]);
+  const [providers,setProviders]=useState<Provider[]>([]);
+  const [apiReady,setApiReady]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [mobileTab,setMobileTab]=useState("chat");
+  const abortRef=useRef<AbortController|null>(null);
+  const feedRef=useRef<HTMLDivElement|null>(null);
+  const activeMode=MODES.find(x=>x[0]===mode)?.[1] || "Open Council";
+  const started=messages.some(m=>m.type==="session_started");
+  const completed=messages.some(m=>m.type==="session_finished");
 
-  useEffect(() => {
-    let active = true;
-    fetch(`/api/v1/capabilities`)
-      .then(async (r) => { if (!r.ok) throw new Error("API unavailable"); return r.json(); })
-      .then((data) => { if (active) { setProviders(data.providers || []); setApiReady(true); } })
-      .catch(() => { if (active) { setProviders([]); setApiReady(false); } });
-    return () => { active = false; abortRef.current?.abort(); };
-  }, []);
+  useEffect(()=>{
+    let active=true;
+    fetch("/api/v1/capabilities").then(async r=>{if(!r.ok) throw new Error("API unavailable"); return r.json();})
+      .then(data=>{if(active){setProviders(data.providers||[]);setApiReady(true);}})
+      .catch(()=>{if(active){setProviders([]);setApiReady(false);}});
+    return ()=>{active=false;abortRef.current?.abort();};
+  },[]);
+  useEffect(()=>{feedRef.current?.scrollTo({top:feedRef.current.scrollHeight,behavior:"smooth"});},[messages]);
 
   async function startCouncil() {
-    if (!prompt.trim() || busy) return;
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setBusy(true); setError(""); setMessages([]);
+    if(!prompt.trim()||busy) return;
+    const controller=new AbortController(); abortRef.current=controller;
+    setBusy(true);setError("");setMessages([]);
     try {
-      const response = await fetch(`/api/v1/council`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: prompt.trim(), mode, rounds, max_tokens_per_model: 1000 }),
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        let detail = `Council API returned ${response.status}`;
-        try { const body = await response.json(); detail = body.detail || detail; } catch {}
-        throw new Error(detail);
-      }
-      if (!response.body) throw new Error("The server did not open a response stream.");
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const frames = buffer.split("\n\n");
-        buffer = frames.pop() || "";
-        for (const frame of frames) {
-          const line = frame.split("\n").find((part) => part.startsWith("data: "));
-          if (!line) continue;
-          const event = JSON.parse(line.slice(6)) as CouncilMessage;
-          setMessages((current) => [...current, event]);
-        }
-      }
-    } catch (e) {
-      if (e instanceof Error && e.name === "AbortError") {
-        setMessages((current) => [...current, { type: "session_stopped" }]);
-      } else setError(e instanceof Error ? e.message : "Unable to reach the Council API.");
-    } finally { setBusy(false); abortRef.current = null; }
+      const response=await fetch("/api/v1/council",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:prompt.trim(),mode,rounds,max_tokens_per_model:420}),signal:controller.signal});
+      if(!response.ok){let detail=`Council API returned ${response.status}`;try{const body=await response.json();detail=body.detail||detail;}catch{}throw new Error(detail);}
+      if(!response.body) throw new Error("The server did not open a response stream.");
+      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
+      while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split("\n\n");buffer=frames.pop()||"";for(const frame of frames){const line=frame.split("\n").find(x=>x.startsWith("data: "));if(line){const event=JSON.parse(line.slice(6)) as CouncilMessage;setMessages(current=>[...current,event]);}}}
+    } catch(e) { if(e instanceof Error&&e.name==="AbortError") setMessages(current=>[...current,{type:"session_stopped"}]); else setError(e instanceof Error?e.message:"Unable to reach the Council API."); }
+    finally {setBusy(false);abortRef.current=null;}
   }
+  function stopCouncil(){abortRef.current?.abort();}
+  function newSession(){if(busy)stopCouncil();setMessages([]);setPrompt("");setError("");setMobileTab("chat");}
 
-  function stopCouncil() { abortRef.current?.abort(); }
+  const feed=<div className="feed" ref={feedRef}>
+    {messages.length===0&&<div className="empty"><div className="empty-mark">◎</div><h2>{busy?"Calling the council…":"Put an idea before the council."}</h2><p>{busy?"Waiting for the first model response.":"Five configured providers. Real responses only; no simulated participants."}</p></div>}
+    {messages.map((m,i)=>m.type==="message"?<article className="message" key={i}><div className="message-head"><span className="avatar">{(m.model_name||"M").slice(0,1).toUpperCase()}</span><div className="message-identity"><strong>{m.model_name}</strong><small>COUNCIL MEMBER · ROUND {m.round}</small></div><span className="message-tag">RESPONSE</span></div><div className="markdown">{renderMarkdown(m.content||"")}</div></article>
+      :m.type==="synthesis"?<article className="message synthesis" key={i}><div className="message-head"><span className="avatar system">Σ</span><div className="message-identity"><strong>Draft synthesis</strong><small>COUNCIL CHAIR · {m.model_name}</small></div></div><div className="markdown">{renderMarkdown(m.content||"")}</div></article>
+      :m.type==="provider_error"?<article className="provider-error" key={i}><strong>{m.model_name} unavailable</strong><p>{m.error}</p></article>
+      :m.type==="session_started"?<div className="event-line" key={i}>SESSION STARTED · {m.models?.length||0} PROVIDERS</div>
+      :m.type==="session_stopped"?<div className="event-line" key={i}>SESSION INTERRUPTED</div>
+      :m.type==="session_finished"?<div className="event-line" key={i}>ROUND COMPLETE · COUNCIL FINISHED</div>:null)}
+    {error&&<div className="provider-error">{error}</div>}
+  </div>;
 
-  return <main className="shell">
-    <header className="topbar">
-      <div><div className="eyebrow">MULTI-MODEL INTELLIGENCE</div><h1>AI Council</h1></div>
-      <span className={apiReady ? "status online" : "status"}>{apiReady ? "API CONNECTED" : "API OFFLINE"}</span>
-    </header>
-    <section className="workspace">
-      <aside className="panel sidebar">
-        <h2>Council members <span className="count">{providers.length}</span></h2>
-        {providers.length ? providers.map((p) => <div className="provider" key={p.id}><span className="dot"/><div><strong>{p.name}</strong><small>{p.model}</small></div></div>) : <p className="muted">No live models connected. Configure providers on the API server to populate this list.</p>}
-        <div className="rule"><b>01</b><span>Independent first response</span></div>
-        <div className="rule"><b>02</b><span>Challenge with reasons, not noise</span></div>
-        <div className="rule"><b>03</b><span>Keep disagreement visible</span></div>
-        <div className="note">Each model receives the question and the shared discussion transcript. No demo replies or fabricated model identities.</div>
+  const participants=<section className="side-section"><div className="section-title">PARTICIPANTS <span>{providers.length}</span></div>{providers.map(p=><div className="participant" key={p.id}><span className="avatar">{p.name.slice(0,1)}</span><div><strong>{p.name}</strong><small>{p.model}</small></div><i className="online-dot"/></div>)}</section>;
+  const report=<section className="side-section"><div className="section-title">MODERATOR REPORT</div><div className="insight"><strong>{completed?"Session complete":"Awaiting discussion"}</strong><p>{completed?"Review the model responses above. No consensus score is fabricated.":"A moderator report will be available when a dedicated moderator is configured."}</p></div></section>;
+  const limits=<section className="side-section"><div className="section-title">SESSION LIMITS</div><div className="metric"><span>Round cap</span><b>{rounds}</b></div><div className="metric"><span>Providers</span><b>{providers.length}/5</b></div><div className="metric"><span>Response cap</span><b>420 tokens/model</b></div><div className="metric"><span>Spend</span><b>Not reported by providers</b></div></section>;
+
+  return <main className="app-shell">
+    <header className="global-header"><button className="mobile-menu" onClick={()=>setMobileTab("sessions")} aria-label="Open sessions">☰</button><div className="brand-mark">◎</div><div className="brand-copy"><strong>AI COUNCIL</strong><small>MULTI-MODEL COLLABORATIVE INTELLIGENCE</small></div><div className="header-spacer"/><div className={apiReady?"connection connected":"connection"}><i/> {apiReady?"PROVIDERS CONNECTED":"API OFFLINE"}</div><div className="budget-pill">FREE-FIRST <span>·</span> USAGE VARIES</div></header>
+    <div className="workspace-grid">
+      <aside className="left-rail">
+        <button className="new-session" onClick={newSession}>＋ New Council Session</button>
+        <div className="rail-label">MY COUNCILS</div><div className="session-item active"><i/> <span>Current session</span><small>{started?"LIVE":"NEW"}</small></div>
+        <div className="rail-label mode-label">DISCUSSION MODE</div><div className="mode-list">{MODES.map(m=><button key={m[0]} className={mode===m[0]?"mode-option selected":"mode-option"} onClick={()=>setMode(m[0])} disabled={busy}><span>{m[1]}</span><small>{m[2]}</small></button>)}</div>
+        <div className="provider-hub"><div className="rail-label">PROVIDER HUB</div><strong>{providers.length} connected</strong><p>Groq · OpenRouter</p><small>Configured endpoints only</small></div>
       </aside>
-      <section className="panel room">
-        <div className="roomhead"><div className="eyebrow">NEW SESSION</div><h2>Put an idea before the council.</h2><p>Models take turns, read earlier contributions, and challenge or build on them.</p></div>
-        <div className="feed">
-          {messages.length === 0 && <div className="empty"><div className="symbol">◎</div><h3>{busy ? "Calling the council…" : "The room is open."}</h3><p>{busy ? "Waiting for the first provider response." : "Your discussion will appear here, one real model response at a time."}</p></div>}
-          {messages.map((m, i) => m.type === "message" ? <article className="message" key={i}><div className="messagemeta"><strong>{m.model_name}</strong><span>ROUND {m.round}</span></div><div className="markdown">{renderMarkdown(m.content || "")}</div></article> : m.type === "synthesis" ? <article className="message synthesis" key={i}><div className="messagemeta"><strong>Final council synthesis</strong><span>CHAIR · {m.model_name}</span></div><p>{m.content}</p></article> : m.type === "provider_error" ? <article className="providererror" key={i}><strong>{m.model_name} unavailable</strong><p>{m.error}</p></article> : m.type === "session_started" ? <div className="sessionmeta" key={i}>SESSION STARTED · {m.models?.join(" / ")}</div> : m.type === "session_stopped" ? <div className="sessionmeta" key={i}>SESSION STOPPED BY USER</div> : null)}
-          {error && <div className="providererror">{error}</div>}
-        </div>
-        <div className="composer">
-          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="What should the council discuss?" rows={3} disabled={busy}/>
-          <div className="controls">
-            <div className="selectors">
-              <label>Mode <select value={mode} onChange={(e) => setMode(e.target.value)} disabled={busy}><option value="roundtable">Roundtable</option><option value="debate">Debate</option><option value="synthesis">Synthesis</option></select></label>
-              <label>Rounds <select value={rounds} onChange={(e) => setRounds(Number(e.target.value))} disabled={busy}><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option></select></label>
-            </div>
-            {busy ? <button className="stop" onClick={stopCouncil}>Stop session</button> : <button onClick={startCouncil} disabled={!prompt.trim() || providers.length === 0}>Start council</button>}
-          </div>
-          {!providers.length && <div className="hint">Connect at least one OpenAI-compatible provider on the API to start. Three distinct models are recommended for a proper council.</div>}
-        </div>
+      <section className="center-stage">
+        <div className="session-bar"><div><span className="eyebrow">ACTIVE WORKSPACE</span><h1>{started?"Council session":"New council session"}</h1><p>{activeMode.toUpperCase()} MODE · {rounds} ROUND{rounds>1?"S":""} MAX</p></div><div className="session-actions">{busy?<button className="btn-danger" onClick={stopCouncil}>Ⅱ Pause council</button>:<button className="btn-quiet" onClick={newSession}>＋ New session</button>}</div></div>
+        {feed}
+        <div className="composer-dock"><div className="composer-label">MESSAGE THE COUNCIL <span>420-token target per model</span></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Ask a question, test an idea, or assign a problem…" rows={3} disabled={busy}/><div className="composer-controls"><div className="round-control"><label>Rounds <select value={rounds} onChange={e=>setRounds(Number(e.target.value))} disabled={busy}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label><span className="mode-current">{activeMode}</span></div>{busy?<button className="btn-danger" onClick={stopCouncil}>Interrupt</button>:<button className="btn-primary" onClick={startCouncil} disabled={!prompt.trim()||providers.length===0}>Start council <span>↗</span></button>}</div></div>
       </section>
-    </section>
-    <footer>AI Council · Real provider calls only · Usage depends on each provider’s limits</footer>
+      <aside className="right-rail">{participants}{report}{limits}<div className="disclaimer">Live provider availability and free-tier limits can change. Usage costs are not currently exposed by every provider.</div></aside>
+    </div>
+    <nav className="mobile-tabs">{[["chat","Council Chat"],["participants","Participants"],["report","Mod Report"],["limits","Cost / Limits"]].map(([key,label])=><button key={key} className={mobileTab===key?"tab-active":""} onClick={()=>setMobileTab(key)}>{label}</button>)}</nav>
+    <div className={mobileTab==="chat"?"mobile-panel mobile-active":"mobile-panel"}>{null}</div>
+    {mobileTab!=="chat"&&<div className="mobile-inspector">{mobileTab==="participants"?participants:mobileTab==="report"?report:mobileTab==="limits"?limits:<div className="side-section">Current session</div>}</div>}
   </main>;
 }
