@@ -23,7 +23,7 @@ class CouncilRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=12000)
     mode: str = Field(default="roundtable", pattern="^(roundtable|debate|synthesis)$")
     rounds: int = Field(default=1, ge=1, le=3)
-    max_tokens_per_model: int = Field(default=500, ge=64, le=1200)
+    max_tokens_per_model: int = Field(default=1000, ge=64, le=1200)
 
 @app.get("/health")
 async def health():
