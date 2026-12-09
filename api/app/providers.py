@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 
-DEFAULT_TIMEOUT = httpx.Timeout(60.0, connect=10.0)
+DEFAULT_TIMEOUT = httpx.Timeout(75.0, connect=10.0)
 
 
 def configured_providers() -> list[dict[str, Any]]:
@@ -51,9 +51,12 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
     url = f"{provider['base_url']}/chat/completions"
     is_openrouter = "openrouter.ai" in provider["base_url"]
     model = provider["model"]
-    # Muse Ember 1.1 uses reasoning tokens; reserve enough output budget for a
-    # visible answer and ask OpenRouter not to include private reasoning text.
     request_tokens = max(max_tokens, 2500) if is_openrouter else max_tokens
+    if model == "recursive/flint-v1.1:free":
+        # Flint is reasoning-capable; exclude internal reasoning and reserve a
+        # larger generation budget so the visible answer is not truncated.
+        request_tokens = max(max_tokens, 4000)
+
     headers = {
         "Authorization": f"Bearer {provider['api_key']}",
         "Content-Type": "application/json",
@@ -61,13 +64,14 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
     if is_openrouter:
         headers["HTTP-Referer"] = "https://ai-council-web-a46k.onrender.com"
         headers["X-Title"] = "AI Council"
+
     payload = {
         "model": model,
         "messages": messages,
         "max_tokens": request_tokens,
         "temperature": 0.6,
     }
-    if model == "meta/muse-ember-1.1:free":
+    if model in {"meta/muse-ember-1.1:free", "recursive/flint-v1.1:free"}:
         payload["reasoning"] = {"effort": "minimal", "exclude": True}
 
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
