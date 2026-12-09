@@ -20,8 +20,13 @@ def _system_prompt(mode: str, speaker: str) -> str:
         f"You are {speaker}, one independent member of an AI Council. "
         "Answer the user's question directly. Respectfully challenge prior members when you identify a concrete flaw. "
         "Never claim to be another model. Distinguish facts, assumptions, and uncertainty. "
-        "Keep the answer concise: target 3 short bullets and a one-sentence verdict; avoid long introductions, "
-        "repeating previous replies, and tables unless they materially improve clarity. "
+        "Keep the visible answer within roughly 420 tokens: use 2-3 short, information-dense bullets and a one-sentence verdict. "
+        "Answer the exact question, not a generic adjacent topic. For product or model comparisons, compare current capabilities "
+        "and trade-offs without inventing model versions, benchmark results, prices, integrations, or ecosystem claims. "
+        "Do not confuse similarly named companies or products (for example Grok and Groq). "
+        "If a detail may have changed, label it as uncertain instead of stating it as fact. "
+        "Do not repeat earlier members; add a distinct perspective or identify a specific disagreement. "
+        "Avoid long introductions and tables unless they materially improve clarity. "
         + MODE_GUIDANCE.get(mode, MODE_GUIDANCE["open_council"])
     )
 
@@ -34,12 +39,14 @@ async def run_council(
 ) -> AsyncIterator[dict[str, Any]]:
     transcript: list[dict[str, str]] = [{"role": "user", "content": prompt}]
     yield {"type": "session_started", "mode": mode, "models": [p["name"] for p in providers]}
+    successful_providers: list[dict[str, Any]] = []
     for round_number in range(1, rounds + 1):
         for provider in providers:
             messages = [{"role": "system", "content": _system_prompt(mode, provider["name"])}]
             messages.extend(transcript)
             try:
                 content = await complete(provider, messages, max_tokens)
+                successful_providers.append(provider)
                 transcript.append({"role": "assistant", "content": f"[{provider['name']}]: {content}"})
                 yield {
                     "type": "message",
@@ -55,8 +62,9 @@ async def run_council(
                     "model_name": provider["name"],
                     "error": str(exc)[:300],
                 }
-    if mode in ("decision", "synthesis"):
-        chair = providers[-1]
+    if mode in ("decision", "synthesis") and successful_providers:
+        # Use the last model that actually replied; the last configured provider may be rate-limited.
+        chair = successful_providers[-1]
         synthesis_messages = [
             {"role": "system", "content": f"You are the Council Chair, powered by {chair['name']}. Produce a concise decision brief. Separate consensus, disagreement, key trade-offs, and recommendation. Do not invent agreement."},
             *transcript,
@@ -67,4 +75,10 @@ async def run_council(
             yield {"type": "synthesis", "model_id": chair["id"], "model_name": chair["name"], "content": content}
         except Exception as exc:
             yield {"type": "provider_error", "model_id": chair["id"], "model_name": chair["name"], "error": f"Synthesis failed: {str(exc)[:250]}"}
+    elif mode in ("decision", "synthesis"):
+        yield {
+            "type": "provider_error",
+            "model_name": "Council Chair",
+            "error": "Synthesis unavailable because no provider returned a successful response.",
+        }
     yield {"type": "session_finished"}
