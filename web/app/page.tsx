@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number };
-
+type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[] };
+type Provider = { id: string; name: string; model: string };
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export default function Home() {
@@ -11,21 +11,39 @@ export default function Home() {
   const [mode, setMode] = useState("roundtable");
   const [rounds, setRounds] = useState(1);
   const [messages, setMessages] = useState<CouncilMessage[]>([]);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [apiReady, setApiReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API}/api/v1/capabilities`)
+      .then(async (r) => { if (!r.ok) throw new Error("API unavailable"); return r.json(); })
+      .then((data) => { if (active) { setProviders(data.providers || []); setApiReady(true); } })
+      .catch(() => { if (active) { setProviders([]); setApiReady(false); } });
+    return () => { active = false; abortRef.current?.abort(); };
+  }, []);
 
   async function startCouncil() {
     if (!prompt.trim() || busy) return;
-    setBusy(true);
-    setError("");
-    setMessages([]);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setBusy(true); setError(""); setMessages([]);
     try {
       const response = await fetch(`${API}/api/v1/council`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: prompt.trim(), mode, rounds }),
+        signal: controller.signal,
       });
-      if (!response.ok || !response.body) throw new Error(`Council API returned ${response.status}`);
+      if (!response.ok) {
+        let detail = `Council API returned ${response.status}`;
+        try { const body = await response.json(); detail = body.detail || detail; } catch {}
+        throw new Error(detail);
+      }
+      if (!response.body) throw new Error("The server did not open a response stream.");
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -43,31 +61,33 @@ export default function Home() {
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to reach the Council API.");
-    } finally {
-      setBusy(false);
-    }
+      if (e instanceof Error && e.name === "AbortError") {
+        setMessages((current) => [...current, { type: "session_stopped" }]);
+      } else setError(e instanceof Error ? e.message : "Unable to reach the Council API.");
+    } finally { setBusy(false); abortRef.current = null; }
   }
+
+  function stopCouncil() { abortRef.current?.abort(); }
 
   return <main className="shell">
     <header className="topbar">
       <div><div className="eyebrow">MULTI-MODEL INTELLIGENCE</div><h1>AI Council</h1></div>
-      <span className="status">PROTOTYPE</span>
+      <span className={apiReady ? "status online" : "status"}>{apiReady ? "API CONNECTED" : "API OFFLINE"}</span>
     </header>
     <section className="workspace">
       <aside className="panel sidebar">
-        <h2>Council protocol</h2>
-        <p>Each configured model receives the same question and the discussion transcript so far. The server controls turn order and round limits.</p>
+        <h2>Council members <span className="count">{providers.length}</span></h2>
+        {providers.length ? providers.map((p) => <div className="provider" key={p.id}><span className="dot"/><div><strong>{p.name}</strong><small>{p.model}</small></div></div>) : <p className="muted">No live models connected. Configure providers on the API server to populate this list.</p>}
         <div className="rule"><b>01</b><span>Independent first response</span></div>
         <div className="rule"><b>02</b><span>Challenge with reasons, not noise</span></div>
         <div className="rule"><b>03</b><span>Keep disagreement visible</span></div>
-        <div className="note">Only connected providers appear in live sessions. No demo replies or fabricated model identities.</div>
+        <div className="note">Each model receives the question and the shared discussion transcript. No demo replies or fabricated model identities.</div>
       </aside>
       <section className="panel room">
-        <div className="roomhead"><div className="eyebrow">NEW SESSION</div><h2>Put an idea before the council.</h2><p>Ask a question. Let independent models examine it from different angles.</p></div>
+        <div className="roomhead"><div className="eyebrow">NEW SESSION</div><h2>Put an idea before the council.</h2><p>Models take turns, read earlier contributions, and challenge or build on them.</p></div>
         <div className="feed">
           {messages.length === 0 && <div className="empty"><div className="symbol">◎</div><h3>{busy ? "Calling the council…" : "The room is open."}</h3><p>{busy ? "Waiting for the first provider response." : "Your discussion will appear here, one real model response at a time."}</p></div>}
-          {messages.map((m, i) => m.type === "message" ? <article className="message" key={i}><div className="messagemeta"><strong>{m.model_name}</strong><span>ROUND {m.round}</span></div><p>{m.content}</p></article> : m.type === "provider_error" ? <article className="providererror" key={i}><strong>{m.model_name} unavailable</strong><p>{m.error}</p></article> : m.type === "session_started" ? <div className="sessionmeta" key={i}>SESSION STARTED · {Array.isArray((m as any).models) ? (m as any).models.join(" / ") : ""}</div> : null)}
+          {messages.map((m, i) => m.type === "message" ? <article className="message" key={i}><div className="messagemeta"><strong>{m.model_name}</strong><span>ROUND {m.round}</span></div><p>{m.content}</p></article> : m.type === "provider_error" ? <article className="providererror" key={i}><strong>{m.model_name} unavailable</strong><p>{m.error}</p></article> : m.type === "session_started" ? <div className="sessionmeta" key={i}>SESSION STARTED · {m.models?.join(" / ")}</div> : m.type === "session_stopped" ? <div className="sessionmeta" key={i}>SESSION STOPPED BY USER</div> : null)}
           {error && <div className="providererror">{error}</div>}
         </div>
         <div className="composer">
@@ -77,8 +97,9 @@ export default function Home() {
               <label>Mode <select value={mode} onChange={(e) => setMode(e.target.value)} disabled={busy}><option value="roundtable">Roundtable</option><option value="debate">Debate</option><option value="synthesis">Synthesis</option></select></label>
               <label>Rounds <select value={rounds} onChange={(e) => setRounds(Number(e.target.value))} disabled={busy}><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option></select></label>
             </div>
-            <button onClick={startCouncil} disabled={busy || !prompt.trim()}>{busy ? "Council is speaking…" : "Start council"}</button>
+            {busy ? <button className="stop" onClick={stopCouncil}>Stop session</button> : <button onClick={startCouncil} disabled={!prompt.trim() || providers.length === 0}>Start council</button>}
           </div>
+          {!providers.length && <div className="hint">Connect at least one OpenAI-compatible provider on the API to start. Three distinct models are recommended for a proper council.</div>}
         </div>
       </section>
     </section>
