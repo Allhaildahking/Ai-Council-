@@ -15,14 +15,12 @@ export async function POST(request: NextRequest) {
       cache: "no-store",
       signal: request.signal,
     });
-    return new Response(upstream.body, {
-      status: upstream.status,
-      headers: {
-        "content-type": upstream.headers.get("content-type") || "application/json",
-        "cache-control": upstream.headers.get("cache-control") || "no-store",
-        ...(upstream.headers.get("x-accel-buffering") ? { "x-accel-buffering": upstream.headers.get("x-accel-buffering") } : {}),
-      },
-    });
+    const headers = new Headers();
+    headers.set("content-type", upstream.headers.get("content-type") || "application/json");
+    headers.set("cache-control", upstream.headers.get("cache-control") || "no-store");
+    const buffering = upstream.headers.get("x-accel-buffering");
+    if (buffering) headers.set("x-accel-buffering", buffering);
+    return new Response(upstream.body, { status: upstream.status, headers });
   } catch {
     return Response.json({ detail: "The AI Council API could not be reached from the web server." }, { status: 502 });
   }
