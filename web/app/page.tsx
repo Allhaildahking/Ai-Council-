@@ -35,7 +35,7 @@ export default function Home() {
       const response = await fetch(`/api/v1/council`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: prompt.trim(), mode, rounds }),
+        body: JSON.stringify({ prompt: prompt.trim(), mode, rounds, max_tokens_per_model: 1000 }),
         signal: controller.signal,
       });
       if (!response.ok) {
