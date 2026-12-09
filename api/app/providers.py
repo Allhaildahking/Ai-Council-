@@ -99,4 +99,15 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
             f"(finish_reason={finish_reason}, message_fields={message_fields}, "
             f"completion_tokens={completion_tokens}, reasoning_tokens={reasoning_tokens})"
         )
+    # Flint's reasoning budget is intentionally larger than its visible answer budget.
+    # Clamp rendered text so every provider stays close to the same user-facing limit.
+    visible_limit = 1680  # conservative ~420-token character budget
+    if len(content) > visible_limit:
+        clipped = content[:visible_limit]
+        boundary = max(clipped.rfind(". "), clipped.rfind("? "), clipped.rfind("! "))
+        if boundary >= int(visible_limit * 0.65):
+            clipped = clipped[:boundary + 1]
+        else:
+            clipped = clipped.rsplit(" ", 1)[0].rstrip()
+        content = clipped + "…"
     return content
