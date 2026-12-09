@@ -101,13 +101,23 @@ async def run_council(
     if mode in ("decision", "synthesis") and successful_providers:
         # Use the last model that actually replied; the last configured provider may be rate-limited.
         chair = successful_providers[-1]
+        chair_instruction = (
+            f"You are the Council Chair, powered by {chair['name']}. Return exactly one short sentence. "
+            "No bullets, headings, explanation, or verdict. Do not invent agreement."
+            if _is_concise_request(prompt) else
+            f"You are the Council Chair, powered by {chair['name']}. Produce a concise decision brief. "
+            "Separate consensus, disagreement, key trade-offs, and recommendation. Do not invent agreement."
+        )
         synthesis_messages = [
-            {"role": "system", "content": f"You are the Council Chair, powered by {chair['name']}. Produce a concise decision brief. Separate consensus, disagreement, key trade-offs, and recommendation. Do not invent agreement."},
+            {"role": "system", "content": chair_instruction},
             *transcript,
-            {"role": "user", "content": "Write the final council synthesis in no more than 180 words."},
+            {"role": "user", "content": "Write the final council synthesis in one short sentence." if _is_concise_request(prompt) else "Write the final council synthesis in no more than 180 words."},
         ]
         try:
-            content = await complete(chair, synthesis_messages, max_tokens)
+            concise_synthesis = _is_concise_request(prompt)
+            content = await complete(chair, synthesis_messages, min(max_tokens, 96) if concise_synthesis else max_tokens)
+            if concise_synthesis:
+                content = _concise_visible_answer(content, "Council Chair")
             yield {"type": "synthesis", "model_id": chair["id"], "model_name": chair["name"], "content": content}
         except Exception as exc:
             yield {"type": "provider_error", "model_id": chair["id"], "model_name": chair["name"], "error": f"Synthesis failed: {str(exc)[:250]}"}
