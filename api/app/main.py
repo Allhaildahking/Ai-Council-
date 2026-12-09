@@ -1,18 +1,22 @@
 import json
+import os
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.orchestrator import run_council, configured_providers
+from app.orchestrator import run_council
+from app.providers import configured_providers
 
-app = FastAPI(title="AI Council API", version="0.1.0")
+app = FastAPI(title="AI Council API", version="0.2.0")
+origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if item.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 class CouncilRequest(BaseModel):
@@ -38,8 +42,7 @@ async def capabilities():
 async def council(request: CouncilRequest):
     providers = configured_providers()
     if not providers:
-        return {"error": "No providers configured. Add COUNCIL_PROVIDERS to the API environment."}
-
+        raise HTTPException(status_code=503, detail="No providers configured. Add COUNCIL_PROVIDERS and the referenced API keys.")
     async def events():
         async for event in run_council(
             prompt=request.prompt,
@@ -48,9 +51,9 @@ async def council(request: CouncilRequest):
             max_tokens=request.max_tokens_per_model,
             providers=providers,
         ):
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\\n\\n"
-
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
     return StreamingResponse(events(), media_type="text/event-stream", headers={
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-cache, no-transform",
         "X-Accel-Buffering": "no",
+        "Connection": "keep-alive",
     })
