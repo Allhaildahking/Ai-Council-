@@ -74,9 +74,9 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
     if model == "meta/muse-ember-1.1:free":
         payload["reasoning"] = {"effort": "minimal", "exclude": True}
     elif model == "recursive/flint-v1.1:free":
-        # Cap internal reasoning directly; "effort" alone did not stop Flint
-        # from consuming the full max_tokens budget on this provider route.
-        payload["reasoning"] = {"max_tokens": 512, "exclude": True}
+        # OpenRouter documents reasoning.max_tokens for selected model families,
+        # not Flint. Explicitly disable reasoning instead of sending an ignored cap.
+        payload["reasoning"] = {"enabled": False}
 
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
         response = await client.post(url, headers=headers, json=payload)
@@ -92,8 +92,14 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
     if not content:
         finish_reason = choice.get("finish_reason", "unknown")
         message_fields = ",".join(sorted(message.keys())) or "none"
+        usage = data.get("usage") or {}
+        completion_tokens = usage.get("completion_tokens", "unknown")
+        reasoning_tokens = (usage.get("completion_tokens_details") or {}).get(
+            "reasoning_tokens", "unknown"
+        )
         raise RuntimeError(
             "Provider returned no user-visible text "
-            f"(finish_reason={finish_reason}, message_fields={message_fields})"
+            f"(finish_reason={finish_reason}, message_fields={message_fields}, "
+            f"completion_tokens={completion_tokens}, reasoning_tokens={reasoning_tokens})"
         )
     return content
