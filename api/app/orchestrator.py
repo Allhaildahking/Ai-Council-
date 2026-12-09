@@ -30,14 +30,17 @@ def _concise_visible_answer(content: str, speaker: str) -> str:
     answer = content.strip()
     # Remove a model-name prefix when a provider adds one despite the UI already
     # identifying the speaker.
-    answer = re.sub(rf"^\\*\\*?{re.escape(speaker)}\\*\\*?\\s*:\\s*", "", answer, flags=re.IGNORECASE)
-    answer = re.sub(r"^(?:[-*•]\\s+)", "", answer)
+    for prefix in (f"{speaker}:", f"**{speaker}**:"):
+        if answer.lower().startswith(prefix.lower()):
+            answer = answer[len(prefix):].lstrip()
+            break
+    if answer.startswith(("-", "*", "•")):
+        answer = answer[1:].lstrip()
     # A concise request means one sentence, not a short essay with a verdict.
-    match = re.search(r"[.!?](?=\\s|$)", answer)
+    match = re.search(r"[.!?](?=\s|$)", answer)
     if match:
         answer = answer[:match.end()]
     return answer.strip()
-
 
 def _system_prompt(mode: str, speaker: str, concise: bool = False) -> str:
     response_shape = (
