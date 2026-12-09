@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 
-DEFAULT_TIMEOUT = httpx.Timeout(45.0, connect=10.0)
+DEFAULT_TIMEOUT = httpx.Timeout(60.0, connect=10.0)
 
 
 def configured_providers() -> list[dict[str, Any]]:
@@ -33,26 +33,59 @@ def configured_providers() -> list[dict[str, Any]]:
     return ready
 
 
+def _visible_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict) and item.get("type") == "text":
+                value = item.get("text")
+                if isinstance(value, str) and value.strip():
+                    parts.append(value.strip())
+        return "\n".join(parts).strip()
+    return ""
+
+
 async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max_tokens: int) -> str:
     url = f"{provider['base_url']}/chat/completions"
+    is_openrouter = "openrouter.ai" in provider["base_url"]
+    model = provider["model"]
+    # Muse Ember 1.1 uses reasoning tokens; reserve enough output budget for a
+    # visible answer and ask OpenRouter not to include private reasoning text.
+    request_tokens = max(max_tokens, 2500) if is_openrouter else max_tokens
     headers = {
         "Authorization": f"Bearer {provider['api_key']}",
         "Content-Type": "application/json",
     }
+    if is_openrouter:
+        headers["HTTP-Referer"] = "https://ai-council-web-a46k.onrender.com"
+        headers["X-Title"] = "AI Council"
     payload = {
-        "model": provider["model"],
+        "model": model,
         "messages": messages,
-        "max_tokens": max_tokens,
+        "max_tokens": request_tokens,
         "temperature": 0.6,
     }
+    if model == "meta/muse-ember-1.1:free":
+        payload["reasoning"] = {"effort": "minimal", "exclude": True}
+
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
         response = await client.post(url, headers=headers, json=payload)
         response.raise_for_status()
         data = response.json()
+
     choices = data.get("choices") or []
     if not choices:
         raise RuntimeError("Provider returned no completion choices")
-    text = choices[0].get("message", {}).get("content")
-    if not isinstance(text, str) or not text.strip():
-        raise RuntimeError("Provider returned an empty response")
-    return text.strip()
+    choice = choices[0]
+    message = choice.get("message") or {}
+    content = _visible_text(message.get("content"))
+    if not content:
+        finish_reason = choice.get("finish_reason", "unknown")
+        message_fields = ",".join(sorted(message.keys())) or "none"
+        raise RuntimeError(
+            "Provider returned no user-visible text "
+            f"(finish_reason={finish_reason}, message_fields={message_fields})"
+        )
+    return content
