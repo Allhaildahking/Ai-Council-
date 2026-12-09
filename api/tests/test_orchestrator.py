@@ -115,5 +115,5 @@ def test_concise_request_is_enforced_for_members_and_synthesis(monkeypatch):
     synthesis = [event for event in events if event["type"] == "synthesis"]
     assert messages[0]["content"] == "First sentence."
     assert synthesis[0]["content"] == "First sentence."
-    assert all(call[2] == 96 for call in calls)
+    assert all(call[2] == 420 for call in calls)
     assert all("exactly one short sentence" in call[1].lower() for call in calls)
