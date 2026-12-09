@@ -1,4 +1,6 @@
 import asyncio
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import json
 import os
 from typing import Any
@@ -6,6 +8,35 @@ from typing import Any
 import httpx
 
 DEFAULT_TIMEOUT = httpx.Timeout(75.0, connect=10.0)
+MAX_RETRY_AFTER_SECONDS = 10.0
+
+
+def _retry_delay(response: httpx.Response, attempt: int) -> float | None:
+    """Return a bounded delay for retryable responses, or None when retrying is futile."""
+    if response.status_code == 429:
+        retry_after = response.headers.get("Retry-After")
+        if retry_after:
+            try:
+                delay = float(retry_after)
+            except ValueError:
+                try:
+                    retry_at = parsedate_to_datetime(retry_after)
+                    if retry_at.tzinfo is None:
+                        retry_at = retry_at.replace(tzinfo=timezone.utc)
+                    delay = (retry_at - datetime.now(timezone.utc)).total_seconds()
+                except (TypeError, ValueError, OverflowError):
+                    delay = 2.0 * (2 ** attempt)
+            if delay < 0:
+                delay = 0.0
+            # Don't retry before a provider's longer cooldown has elapsed.
+            if delay > MAX_RETRY_AFTER_SECONDS:
+                return None
+            return delay
+        return min(2.0 * (2 ** attempt), MAX_RETRY_AFTER_SECONDS)
+    if response.status_code >= 500:
+        return min(1.25 * (2 ** attempt), 5.0)
+    return None
+
 
 def configured_providers() -> list[dict[str, Any]]:
     raw = os.getenv("COUNCIL_PROVIDERS", "[]")
@@ -32,6 +63,7 @@ def configured_providers() -> list[dict[str, Any]]:
             })
     return ready
 
+
 def _visible_text(content: Any) -> str:
     if isinstance(content, str):
         return content.strip()
@@ -44,6 +76,7 @@ def _visible_text(content: Any) -> str:
                     parts.append(value.strip())
         return "\n".join(parts).strip()
     return ""
+
 
 async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max_tokens: int) -> str:
     url = f"{provider['base_url']}/chat/completions"
@@ -71,16 +104,19 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
         payload["reasoning"] = {"effort": "minimal", "exclude": True}
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
         response = None
-        for attempt in range(2):
+        for attempt in range(3):
             response = await client.post(url, headers=headers, json=payload)
             if response.status_code == 429 or response.status_code >= 500:
-                if attempt == 0:
-                    await asyncio.sleep(1.25)
+                delay = _retry_delay(response, attempt)
+                if delay is not None and attempt < 2:
+                    await asyncio.sleep(delay)
                     continue
             break
         if response is None or response.is_error:
             status = response.status_code if response is not None else "unknown"
-            raise RuntimeError(f"Provider HTTP {status}; provider unavailable or rate-limited")
+            if status == 429:
+                raise RuntimeError("Provider rate-limited; retry later or use another council member")
+            raise RuntimeError(f"Provider HTTP {status}; provider unavailable")
         data = response.json()
     choices = data.get("choices") or []
     if not choices:
