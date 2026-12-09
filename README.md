@@ -1,32 +1,50 @@
 # AI Council
 
-A multi-model AI room where independent assistants discuss a shared question, challenge one another, and produce a reasoned synthesis.
+AI Council is a multi-model group chat. Different models take turns responding to the same question, read earlier contributions, and challenge or build on one another.
 
-## Status
-Early prototype scaffold. Real provider integrations and model-to-model orchestration are the next build steps.
+## Current prototype
 
-## Architecture
-- `web/`: Next.js + TypeScript client
-- `api/`: FastAPI service and orchestration layer
-- One canonical transcript shared across providers
-- Server-controlled turn limits, timeouts, and budgets
+- Next.js + TypeScript web client
+- FastAPI backend
+- Multiple OpenAI-compatible inference providers
+- Shared transcript passed from one model to the next
+- Roundtable, debate and synthesis modes
+- Streaming server-sent events
+- Per-session round and output-token limits
+- Provider failures are isolated; users can stop a session
+- No simulated model replies
 
-## Local development
+## Run locally
 
-### API
+See [Connect AI models](PROVIDER_SETUP.md) for provider configuration and full instructions.
+
+Quick start:
+
 ```bash
 cd api
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload --port 8000
 ```
 
-### Web
+In another terminal:
+
 ```bash
 cd web
 npm install
 npm run dev
 ```
 
-The interface can run without provider credentials. Add provider keys to the API environment to enable real model responses. Never commit secrets.
+Open `http://localhost:3000`.
+
+## Tests
+
+```bash
+cd api
+pytest -q
+```
+
+GitHub Actions runs the API test suite on pushes and pull requests to `main`.
+
+## Important limitations
+
+This is an early prototype, not a finished hosted product. It does not yet include durable chat history, user authentication, project workspaces, OAuth integrations, or a production deployment. Live model availability depends on the provider credentials and quotas configured by the operator. Free tiers can change.
