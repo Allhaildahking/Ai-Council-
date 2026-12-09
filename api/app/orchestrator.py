@@ -117,7 +117,7 @@ async def run_council(
             concise_synthesis = _is_concise_request(prompt)
             content = await complete(chair, synthesis_messages, min(max_tokens, 96) if concise_synthesis else max_tokens)
             if concise_synthesis:
-                content = _concise_visible_answer(content, "Council Chair")
+                content = _concise_visible_answer(content, chair["name"])
             yield {"type": "synthesis", "model_id": chair["id"], "model_name": chair["name"], "content": content}
         except Exception as exc:
             yield {"type": "provider_error", "model_id": chair["id"], "model_name": chair["name"], "error": f"Synthesis failed: {str(exc)[:250]}"}
