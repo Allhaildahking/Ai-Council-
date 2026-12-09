@@ -18,11 +18,18 @@ Set `COUNCIL_PROVIDERS` to a JSON array. Example:
     "model": "llama-3.3-70b-versatile"
   },
   {
-    "id": "openrouter-free",
-    "name": "Qwen via OpenRouter",
+    "id": "openrouter-muse-ember",
+    "name": "Muse Ember 1.1 via OpenRouter",
     "base_url": "https://openrouter.ai/api/v1",
     "api_key_env": "OPENROUTER_API_KEY",
-    "model": "qwen/qwen3-8b:free"
+    "model": "meta/muse-ember-1.1:free"
+  },
+  {
+    "id": "openrouter-flint",
+    "name": "Flint 1.1 via OpenRouter",
+    "base_url": "https://openrouter.ai/api/v1",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "model": "recursive/flint-v1.1:free"
   }
 ]
 ```
