@@ -1,6 +1,78 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";\nimport type { ReactNode } from "react";
+
+function renderInline(text: string): ReactNode[] {
+  const pattern = /(\\*\\*[^*]+\\*\\*|__[^_]+__|\\*[^*\\n]+\\*|_[^_\\n]+_|\x60[^\x60]+\x60)/g;
+  return text.split(pattern).filter(Boolean).map((part, index) => {
+    if ((part.startsWith("**") && part.endsWith("**")) || (part.startsWith("__") && part.endsWith("__"))) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    }
+    if ((part.startsWith("*") && part.endsWith("*")) || (part.startsWith("_") && part.endsWith("_"))) {
+      return <em key={index}>{part.slice(1, -1)}</em>;
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return <code key={index}>{part.slice(1, -1)}</code>;
+    }
+    return part;
+  });
+}
+
+function renderMarkdown(source: string): ReactNode {
+  const lines = source.replace(/\\r\\n?/g, "\\n").split("\\n");
+  const blocks: ReactNode[] = [];
+  let paragraph: string[] = [];
+  let listItems: string[] = [];
+  let listKind: "ul" | "ol" | null = null;
+
+  const flushParagraph = () => {
+    if (paragraph.length) {
+      blocks.push(<p key={`p-${blocks.length}`}>{renderInline(paragraph.join(" "))}</p>);
+      paragraph = [];
+    }
+  };
+  const flushList = () => {
+    if (listItems.length && listKind) {
+      const List = listKind;
+      blocks.push(<List key={`list-${blocks.length}`}>{listItems.map((item, index) => <li key={index}>{renderInline(item)}</li>)}</List>);
+    }
+    listItems = [];
+    listKind = null;
+  };
+
+  lines.forEach((line) => {
+    const trimmed = line.trim();
+    const unordered = trimmed.match(/^[-*+]\\s+(.+)$/);
+    const ordered = trimmed.match(/^\\d+[.)]\\s+(.+)$/);
+    if (!trimmed) { flushParagraph(); flushList(); return; }
+    if (/^(---+|\\*\\*\\*+|___+)$/.test(trimmed)) {
+      flushParagraph(); flushList(); blocks.push(<hr key={`hr-${blocks.length}`} />); return;
+    }
+    const heading = trimmed.match(/^(#{1,4})\\s+(.+)$/);
+    if (heading) {
+      flushParagraph(); flushList();
+      const level = heading[1].length;
+      const content = renderInline(heading[2]);
+      if (level === 1) blocks.push(<h3 key={blocks.length}>{content}</h3>);
+      else if (level === 2) blocks.push(<h4 key={blocks.length}>{content}</h4>);
+      else blocks.push(<h5 key={blocks.length}>{content}</h5>);
+      return;
+    }
+    if (unordered || ordered) {
+      flushParagraph();
+      const kind = unordered ? "ul" : "ol";
+      if (listKind && listKind !== kind) flushList();
+      listKind = kind;
+      listItems.push((unordered || ordered)![1]);
+      return;
+    }
+    flushList();
+    paragraph.push(trimmed);
+  });
+  flushParagraph();
+  flushList();
+  return <>{blocks}</>;
+}
 
 type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[] };
 type Provider = { id: string; name: string; model: string };
@@ -87,7 +159,7 @@ export default function Home() {
         <div className="roomhead"><div className="eyebrow">NEW SESSION</div><h2>Put an idea before the council.</h2><p>Models take turns, read earlier contributions, and challenge or build on them.</p></div>
         <div className="feed">
           {messages.length === 0 && <div className="empty"><div className="symbol">◎</div><h3>{busy ? "Calling the council…" : "The room is open."}</h3><p>{busy ? "Waiting for the first provider response." : "Your discussion will appear here, one real model response at a time."}</p></div>}
-          {messages.map((m, i) => m.type === "message" ? <article className="message" key={i}><div className="messagemeta"><strong>{m.model_name}</strong><span>ROUND {m.round}</span></div><p>{m.content}</p></article> : m.type === "synthesis" ? <article className="message synthesis" key={i}><div className="messagemeta"><strong>Final council synthesis</strong><span>CHAIR · {m.model_name}</span></div><p>{m.content}</p></article> : m.type === "provider_error" ? <article className="providererror" key={i}><strong>{m.model_name} unavailable</strong><p>{m.error}</p></article> : m.type === "session_started" ? <div className="sessionmeta" key={i}>SESSION STARTED · {m.models?.join(" / ")}</div> : m.type === "session_stopped" ? <div className="sessionmeta" key={i}>SESSION STOPPED BY USER</div> : null)}
+          {messages.map((m, i) => m.type === "message" ? <article className="message" key={i}><div className="messagemeta"><strong>{m.model_name}</strong><span>ROUND {m.round}</span></div><div className="markdown">{renderMarkdown(m.content || "")}</div></article> : m.type === "synthesis" ? <article className="message synthesis" key={i}><div className="messagemeta"><strong>Final council synthesis</strong><span>CHAIR · {m.model_name}</span></div><p>{m.content}</p></article> : m.type === "provider_error" ? <article className="providererror" key={i}><strong>{m.model_name} unavailable</strong><p>{m.error}</p></article> : m.type === "session_started" ? <div className="sessionmeta" key={i}>SESSION STARTED · {m.models?.join(" / ")}</div> : m.type === "session_stopped" ? <div className="sessionmeta" key={i}>SESSION STOPPED BY USER</div> : null)}
           {error && <div className="providererror">{error}</div>}
         </div>
         <div className="composer">
