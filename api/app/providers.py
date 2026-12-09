@@ -41,7 +41,7 @@ def _visible_text(content: Any) -> str:
                 value = item.get("text")
                 if isinstance(value, str) and value.strip():
                     parts.append(value.strip())
-        return "\\n".join(parts).strip()
+        return "\n".join(parts).strip()
     return ""
 
 async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max_tokens: int) -> str:
@@ -50,8 +50,8 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
     model = provider["model"]
     request_tokens = max_tokens
     if model == "recursive/flint-v1.1:free":
-        # Flint uses internal reasoning tokens; reserve extra headroom while
-        # the system prompt explicitly asks for a short visible answer.
+        # Flint consumes internal reasoning tokens; reserve headroom while
+        # its system prompt keeps the visible answer concise.
         request_tokens = max(max_tokens, 6000)
     headers = {
         "Authorization": f"Bearer {provider['api_key']}",
