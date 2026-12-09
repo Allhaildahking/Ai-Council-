@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[] };
 type Provider = { id: string; name: string; model: string };
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API = "";
 
 export default function Home() {
   const [prompt, setPrompt] = useState("");
@@ -19,7 +19,7 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    fetch(`${API}/api/v1/capabilities`)
+    fetch(`/api/v1/capabilities`)
       .then(async (r) => { if (!r.ok) throw new Error("API unavailable"); return r.json(); })
       .then((data) => { if (active) { setProviders(data.providers || []); setApiReady(true); } })
       .catch(() => { if (active) { setProviders([]); setApiReady(false); } });
@@ -32,7 +32,7 @@ export default function Home() {
     abortRef.current = controller;
     setBusy(true); setError(""); setMessages([]);
     try {
-      const response = await fetch(`${API}/api/v1/council`, {
+      const response = await fetch(`/api/v1/council`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: prompt.trim(), mode, rounds }),
