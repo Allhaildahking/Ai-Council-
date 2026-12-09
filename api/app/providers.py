@@ -73,14 +73,18 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
     }
     if model == "meta/muse-ember-1.1:free":
         payload["reasoning"] = {"effort": "minimal", "exclude": True}
-    elif model == "recursive/flint-v1.1:free":
-        # OpenRouter documents reasoning.max_tokens for selected model families,
-        # not Flint. Explicitly disable reasoning instead of sending an ignored cap.
-        payload["reasoning"] = {"enabled": False}
+    # Flint's own OpenRouter example uses the standard chat-completions
+    # payload without a reasoning override. Omit that field for compatibility.
 
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
         response = await client.post(url, headers=headers, json=payload)
-        response.raise_for_status()
+        if response.is_error:
+            # Preserve OpenRouter's structured error body; httpx's default
+            # exception only reports the status and hides the useful cause.
+            detail = response.text[:1200]
+            raise RuntimeError(
+                f"Provider HTTP {response.status_code}: {detail}"
+            )
         data = response.json()
 
     choices = data.get("choices") or []
