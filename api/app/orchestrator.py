@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+import re
 from typing import Any
 
 from app.providers import complete
@@ -15,12 +16,41 @@ MODE_GUIDANCE = {
     "synthesis": "Give your independent view first; identify agreements and unresolved disagreements.",
 }
 
-def _system_prompt(mode: str, speaker: str) -> str:
+def _is_concise_request(prompt: str) -> bool:
+    text = prompt.lower()
+    cues = (
+        "one short sentence", "in one sentence", "one sentence",
+        "briefly", "short answer", "in a few words", "keep it short",
+        "answer in a sentence",
+    )
+    return any(cue in text for cue in cues)
+
+
+def _concise_visible_answer(content: str, speaker: str) -> str:
+    answer = content.strip()
+    # Remove a model-name prefix when a provider adds one despite the UI already
+    # identifying the speaker.
+    answer = re.sub(rf"^\\*\\*?{re.escape(speaker)}\\*\\*?\\s*:\\s*", "", answer, flags=re.IGNORECASE)
+    answer = re.sub(r"^(?:[-*•]\\s+)", "", answer)
+    # A concise request means one sentence, not a short essay with a verdict.
+    match = re.search(r"[.!?](?=\\s|$)", answer)
+    if match:
+        answer = answer[:match.end()]
+    return answer.strip()
+
+
+def _system_prompt(mode: str, speaker: str, concise: bool = False) -> str:
+    response_shape = (
+        "The user explicitly requested a concise answer. Return exactly one short sentence. "
+        "No bullets, headings, speaker labels, explanation, or verdict."
+        if concise else
+        "Keep the visible answer within roughly 420 tokens: use 2-3 short, information-dense bullets and a one-sentence verdict."
+    )
     return (
         f"You are {speaker}, one independent member of an AI Council. "
         "Answer the user's question directly. Respectfully challenge prior members when you identify a concrete flaw. "
         "Never claim to be another model. Distinguish facts, assumptions, and uncertainty. "
-        "Keep the visible answer within roughly 420 tokens: use 2-3 short, information-dense bullets and a one-sentence verdict. "
+        + response_shape + " "
         "Answer the exact question, not a generic adjacent topic. For product or model comparisons, compare current capabilities "
         "and trade-offs without inventing model versions, benchmark results, prices, integrations, or ecosystem claims. "
         "Do not confuse similarly named companies or products (for example Grok and Groq). "
@@ -42,10 +72,13 @@ async def run_council(
     successful_providers: list[dict[str, Any]] = []
     for round_number in range(1, rounds + 1):
         for provider in providers:
-            messages = [{"role": "system", "content": _system_prompt(mode, provider["name"])}]
+            concise = _is_concise_request(prompt)
+            messages = [{"role": "system", "content": _system_prompt(mode, provider["name"], concise)}]
             messages.extend(transcript)
             try:
-                content = await complete(provider, messages, max_tokens)
+                content = await complete(provider, messages, min(max_tokens, 96) if concise else max_tokens)
+                if concise:
+                    content = _concise_visible_answer(content, provider["name"])
                 successful_providers.append(provider)
                 transcript.append({"role": "assistant", "content": f"[{provider['name']}]: {content}"})
                 yield {
