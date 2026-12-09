@@ -1,8 +1,12 @@
-# Provider configuration
+# Connect AI models
 
-Set `COUNCIL_PROVIDERS` to a JSON array in your API environment. Each entry points to an OpenAI-compatible chat-completions endpoint.
+AI Council currently supports providers exposing an OpenAI-compatible `/chat/completions` endpoint. You can connect multiple providers and multiple models. The council calls each configured model in turn; every later model receives the earlier replies in the shared transcript.
 
-Example using Groq and OpenRouter:
+## 1. Add provider credentials
+
+Copy `api/.env.example` to `api/.env` and add your own keys. Keep this file private and out of Git.
+
+Set `COUNCIL_PROVIDERS` to a JSON array. Example:
 
 ```json
 [
@@ -14,13 +18,51 @@ Example using Groq and OpenRouter:
     "model": "llama-3.3-70b-versatile"
   },
   {
-    "id": "openrouter-qwen",
+    "id": "openrouter-free",
     "name": "Qwen via OpenRouter",
     "base_url": "https://openrouter.ai/api/v1",
     "api_key_env": "OPENROUTER_API_KEY",
-    "model": "qwen/qwen3-8b"
+    "model": "qwen/qwen3-8b:free"
   }
 ]
 ```
 
-Add the referenced API keys as separate environment variables. Provider free tiers and model availability can change; check each provider's current limits. Never put keys in frontend code or commit them.
+The example model IDs are illustrative; confirm current availability and free-tier eligibility in each provider's dashboard. Free access is quota-limited and may change. A provider key does not guarantee that every model is free.
+
+## 2. Run the API
+
+```bash
+cd api
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload --port 8000
+```
+
+On Windows, activate with `.venv\\Scripts\\activate`.
+
+## 3. Run the web app
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`. The API address can be overridden with `NEXT_PUBLIC_API_URL`.
+
+## Session behaviour
+
+- Roundtable, debate and synthesis modes.
+- 1–3 rounds; each round calls every configured model sequentially.
+- Later models receive the full conversation so far.
+- One provider failure does not stop the remaining members.
+- Stop button aborts the active request.
+- No configured providers means the session endpoint returns HTTP 503; no fake output is generated.
+
+## Security and cost
+
+- Keep provider keys on the API server only.
+- Do not commit `.env` files.
+- Provider calls can incur charges depending on the account, model, and quota. Review provider pricing before enabling a model.
+- The prototype has strict round and per-response token caps, but does not yet provide durable session history, user accounts, or billing enforcement.
