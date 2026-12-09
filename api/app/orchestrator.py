@@ -79,7 +79,7 @@ async def run_council(
             messages = [{"role": "system", "content": _system_prompt(mode, provider["name"], concise)}]
             messages.extend(transcript)
             try:
-                content = await complete(provider, messages, min(max_tokens, 96) if concise else max_tokens)
+                content = await complete(provider, messages, max_tokens)
                 if concise:
                     content = _concise_visible_answer(content, provider["name"])
                 successful_providers.append(provider)
@@ -115,7 +115,7 @@ async def run_council(
         ]
         try:
             concise_synthesis = _is_concise_request(prompt)
-            content = await complete(chair, synthesis_messages, min(max_tokens, 96) if concise_synthesis else max_tokens)
+            content = await complete(chair, synthesis_messages, max_tokens)
             if concise_synthesis:
                 content = _concise_visible_answer(content, chair["name"])
             yield {"type": "synthesis", "model_id": chair["id"], "model_name": chair["name"], "content": content}
