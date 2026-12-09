@@ -31,7 +31,7 @@ async def health():
 
 @app.get("/api/v1/capabilities")
 async def capabilities():
-    providers = configured_providers()
+    providers = configured_providers()[:5]
     return {
         "modes": ["roundtable", "debate", "synthesis"],
         "providers": [{"id": p["id"], "name": p["name"], "model": p["model"]} for p in providers],
