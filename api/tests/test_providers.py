@@ -1,4 +1,8 @@
-from app.providers import _visible_text
+import asyncio
+
+import httpx
+
+from app.providers import _retry_delay, _visible_text
 
 
 def test_visible_text_accepts_plain_string():
@@ -21,3 +25,30 @@ def test_visible_text_ignores_non_text_blocks():
 
 def test_visible_text_handles_empty_content():
     assert _visible_text(None) == ""
+
+
+def test_rate_limit_retry_respects_retry_after_header():
+    response = httpx.Response(429, headers={"Retry-After": "4"})
+    assert _retry_delay(response, 0) == 4.0
+
+
+def test_rate_limit_retry_does_not_retry_before_long_cooldown():
+    response = httpx.Response(429, headers={"Retry-After": "45"})
+    assert _retry_delay(response, 0) is None
+
+
+def test_rate_limit_retry_uses_bounded_backoff_without_header():
+    response = httpx.Response(429)
+    assert _retry_delay(response, 0) == 2.0
+    assert _retry_delay(response, 1) == 4.0
+
+
+def test_server_error_retry_uses_short_backoff():
+    response = httpx.Response(503)
+    assert _retry_delay(response, 0) == 1.25
+    assert _retry_delay(response, 1) == 2.5
+
+
+def test_non_retryable_response_returns_no_delay():
+    response = httpx.Response(400)
+    assert _retry_delay(response, 0) is None
