@@ -6,7 +6,6 @@ import httpx
 
 DEFAULT_TIMEOUT = httpx.Timeout(75.0, connect=10.0)
 
-
 def configured_providers() -> list[dict[str, Any]]:
     raw = os.getenv("COUNCIL_PROVIDERS", "[]")
     try:
@@ -32,7 +31,6 @@ def configured_providers() -> list[dict[str, Any]]:
             })
     return ready
 
-
 def _visible_text(content: Any) -> str:
     if isinstance(content, str):
         return content.strip()
@@ -43,20 +41,18 @@ def _visible_text(content: Any) -> str:
                 value = item.get("text")
                 if isinstance(value, str) and value.strip():
                     parts.append(value.strip())
-        return "\n".join(parts).strip()
+        return "\\n".join(parts).strip()
     return ""
-
 
 async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max_tokens: int) -> str:
     url = f"{provider['base_url']}/chat/completions"
     is_openrouter = "openrouter.ai" in provider["base_url"]
     model = provider["model"]
-    request_tokens = max(max_tokens, 2500) if is_openrouter else max_tokens
+    request_tokens = max_tokens
     if model == "recursive/flint-v1.1:free":
-        # Flint spends a substantial part of its output budget on internal
-        # reasoning. Leave enough headroom for a visible council response.
-        request_tokens = max(max_tokens, 10000)
-
+        # Flint uses internal reasoning tokens; reserve extra headroom while
+        # the system prompt explicitly asks for a short visible answer.
+        request_tokens = max(max_tokens, 6000)
     headers = {
         "Authorization": f"Bearer {provider['api_key']}",
         "Content-Type": "application/json",
@@ -64,27 +60,19 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
     if is_openrouter:
         headers["HTTP-Referer"] = "https://ai-council-web-a46k.onrender.com"
         headers["X-Title"] = "AI Council"
-
     payload = {
         "model": model,
         "messages": messages,
         "max_tokens": request_tokens,
-        "temperature": 0.6,
+        "temperature": 0.5,
     }
     if model == "meta/muse-ember-1.1:free":
         payload["reasoning"] = {"effort": "minimal", "exclude": True}
-    # Flint's documented request works with the standard payload. Avoid
-    # provider-specific reasoning overrides until their support is verified.
-
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
         response = await client.post(url, headers=headers, json=payload)
         if response.is_error:
-            detail = response.text[:1200]
-            raise RuntimeError(
-                f"Provider HTTP {response.status_code}: {detail}"
-            )
+            raise RuntimeError(f"Provider HTTP {response.status_code}: {response.text[:1200]}")
         data = response.json()
-
     choices = data.get("choices") or []
     if not choices:
         raise RuntimeError("Provider returned no completion choices")
@@ -96,9 +84,7 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
         message_fields = ",".join(sorted(message.keys())) or "none"
         usage = data.get("usage") or {}
         completion_tokens = usage.get("completion_tokens", "unknown")
-        reasoning_tokens = (usage.get("completion_tokens_details") or {}).get(
-            "reasoning_tokens", "unknown"
-        )
+        reasoning_tokens = (usage.get("completion_tokens_details") or {}).get("reasoning_tokens", "unknown")
         raise RuntimeError(
             "Provider returned no user-visible text "
             f"(finish_reason={finish_reason}, message_fields={message_fields}, "
