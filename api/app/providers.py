@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 from typing import Any
@@ -69,9 +70,17 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
     if model == "meta/muse-ember-1.1:free":
         payload["reasoning"] = {"effort": "minimal", "exclude": True}
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-        response = await client.post(url, headers=headers, json=payload)
-        if response.is_error:
-            raise RuntimeError(f"Provider HTTP {response.status_code}: {response.text[:1200]}")
+        response = None
+        for attempt in range(2):
+            response = await client.post(url, headers=headers, json=payload)
+            if response.status_code == 429 or response.status_code >= 500:
+                if attempt == 0:
+                    await asyncio.sleep(1.25)
+                    continue
+            break
+        if response is None or response.is_error:
+            status = response.status_code if response is not None else "unknown"
+            raise RuntimeError(f"Provider HTTP {status}; provider unavailable or rate-limited")
         data = response.json()
     choices = data.get("choices") or []
     if not choices:
