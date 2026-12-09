@@ -126,6 +126,7 @@ export default function Home() {
       </aside>
       <section className="center-stage">
         <div className="session-bar"><div><span className="eyebrow">ACTIVE WORKSPACE</span><h1>{started?"Council session":"New council session"}</h1><p>{activeMode.toUpperCase()} MODE · {rounds} ROUND{rounds>1?"S":""} MAX</p></div><div className="session-actions">{busy?<button className="btn-danger" onClick={stopCouncil}>Ⅱ Pause council</button>:<button className="btn-quiet" onClick={newSession}>＋ New session</button>}</div></div>
+        <div className="participant-strip">{providers.map(p=><div className="mini-participant" key={p.id}><span className="avatar">{p.name.slice(0,1)}</span><span>{p.name.replace(" via OpenRouter","").replace(" via Groq","")}</span><i className="online-dot"/></div>)}</div>
         {feed}
         <div className="composer-dock"><div className="composer-label">MESSAGE THE COUNCIL <span>420-token target per model</span></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Ask a question, test an idea, or assign a problem…" rows={3} disabled={busy}/><div className="composer-controls"><div className="round-control"><label>Rounds <select value={rounds} onChange={e=>setRounds(Number(e.target.value))} disabled={busy}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label><span className="mode-current">{activeMode}</span></div>{busy?<button className="btn-danger" onClick={stopCouncil}>Interrupt</button>:<button className="btn-primary" onClick={startCouncil} disabled={!prompt.trim()||providers.length===0}>Start council <span>↗</span></button>}</div></div>
       </section>
@@ -133,6 +134,6 @@ export default function Home() {
     </div>
     <nav className="mobile-tabs">{[["chat","Council Chat"],["participants","Participants"],["report","Mod Report"],["limits","Cost / Limits"]].map(([key,label])=><button key={key} className={mobileTab===key?"tab-active":""} onClick={()=>setMobileTab(key)}>{label}</button>)}</nav>
     <div className={mobileTab==="chat"?"mobile-panel mobile-active":"mobile-panel"}>{null}</div>
-    {mobileTab!=="chat"&&<div className="mobile-inspector">{mobileTab==="participants"?participants:mobileTab==="report"?report:mobileTab==="limits"?limits:<div className="side-section">Current session</div>}</div>}
+    {mobileTab!=="chat"&&<div className="mobile-inspector">{mobileTab==="participants"?participants:mobileTab==="report"?report:mobileTab==="limits"?limits:<><section className="side-section"><div className="section-title">MY COUNCILS</div><div className="session-item active"><i/>Current session</div></section><section className="side-section"><div className="section-title">DISCUSSION MODE</div>{MODES.map(m=><button key={m[0]} className={mode===m[0]?"mode-option selected":"mode-option"} onClick={()=>{setMode(m[0]);setMobileTab("chat");}}><span>{m[1]}</span><small>{m[2]}</small></button>)}</section></>}</div>}
   </main>;
 }
