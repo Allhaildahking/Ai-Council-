@@ -1,25 +1,87 @@
-const seats = [
-  { name: "GPT", role: "Analyst", color: "#b8a4ff" },
-  { name: "Claude", role: "Critic", color: "#e5a56d" },
-  { name: "Gemini", role: "Researcher", color: "#7bb8ff" },
-];
+"use client";
+
+import { useState } from "react";
+
+type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number };
+
+const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
 export default function Home() {
-  return <main style={{maxWidth:1120,margin:"0 auto",padding:"42px 24px"}}>
-    <header style={{display:"flex",justifyContent:"space-between",alignItems:"center",borderBottom:"1px solid #252831",paddingBottom:22}}>
-      <div><div style={{fontSize:12,letterSpacing:3,color:"#a6a8b2"}}>MULTI-MODEL INTELLIGENCE</div><h1 style={{margin:"8px 0 0",fontSize:28}}>AI Council</h1></div>
-      <span style={{border:"1px solid #343741",borderRadius:20,padding:"8px 12px",color:"#b8bbc5",fontSize:12}}>PROTOTYPE</span>
+  const [prompt, setPrompt] = useState("");
+  const [mode, setMode] = useState("roundtable");
+  const [rounds, setRounds] = useState(1);
+  const [messages, setMessages] = useState<CouncilMessage[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function startCouncil() {
+    if (!prompt.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    setMessages([]);
+    try {
+      const response = await fetch(`${API}/api/v1/council`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: prompt.trim(), mode, rounds }),
+      });
+      if (!response.ok || !response.body) throw new Error(`Council API returned ${response.status}`);
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split("\n\n");
+        buffer = frames.pop() || "";
+        for (const frame of frames) {
+          const line = frame.split("\n").find((part) => part.startsWith("data: "));
+          if (!line) continue;
+          const event = JSON.parse(line.slice(6)) as CouncilMessage;
+          setMessages((current) => [...current, event]);
+        }
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to reach the Council API.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <main className="shell">
+    <header className="topbar">
+      <div><div className="eyebrow">MULTI-MODEL INTELLIGENCE</div><h1>AI Council</h1></div>
+      <span className="status">PROTOTYPE</span>
     </header>
-    <section style={{display:"grid",gridTemplateColumns:"260px 1fr",gap:24,marginTop:32}}>
-      <aside style={{background:"#111319",border:"1px solid #252831",borderRadius:14,padding:18}}>
-        <h2 style={{fontSize:14,marginTop:0}}>Council seats</h2>
-        {seats.map(s=><div key={s.name} style={{display:"flex",justifyContent:"space-between",padding:"14px 0",borderTop:"1px solid #252831"}}><strong style={{color:s.color}}>{s.name}</strong><span style={{color:"#858995",fontSize:12}}>{s.role}</span></div>)}
-        <p style={{color:"#777d89",fontSize:12,lineHeight:1.6}}>Proposed seats only. Live provider status will appear here after connection.</p>
+    <section className="workspace">
+      <aside className="panel sidebar">
+        <h2>Council protocol</h2>
+        <p>Each configured model receives the same question and the discussion transcript so far. The server controls turn order and round limits.</p>
+        <div className="rule"><b>01</b><span>Independent first response</span></div>
+        <div className="rule"><b>02</b><span>Challenge with reasons, not noise</span></div>
+        <div className="rule"><b>03</b><span>Keep disagreement visible</span></div>
+        <div className="note">Only connected providers appear in live sessions. No demo replies or fabricated model identities.</div>
       </aside>
-      <section style={{background:"#111319",border:"1px solid #252831",borderRadius:14,minHeight:520,display:"flex",flexDirection:"column"}}>
-        <div style={{padding:20,borderBottom:"1px solid #252831"}}><div style={{color:"#8c929f",fontSize:12}}>NEW COUNCIL SESSION</div><h2 style={{marginBottom:4,fontSize:20}}>Bring multiple perspectives to one question.</h2><p style={{color:"#9297a3",fontSize:13}}>A shared transcript lets independent models respond to and challenge one another.</p></div>
-        <div style={{flex:1,display:"grid",placeItems:"center",padding:32,textAlign:"center"}}><div><div style={{fontSize:34,marginBottom:12}}>◎</div><h3 style={{margin:0}}>The room is ready.</h3><p style={{color:"#858995",maxWidth:430,lineHeight:1.6,fontSize:13}}>Live discussion is not enabled yet. The next step is connecting real inference providers and the turn-taking engine. No simulated replies.</p></div></div>
-        <div style={{padding:18,borderTop:"1px solid #252831"}}><textarea disabled placeholder="Model connections are being wired up…" rows={3} style={{width:"100%",resize:"vertical",background:"#0b0d12",color:"#777d89",border:"1px solid #303440",borderRadius:10,padding:14}}/><div style={{display:"flex",justifyContent:"space-between",marginTop:12,alignItems:"center"}}><span style={{color:"#777d89",fontSize:12}}>No API keys configured</span><button disabled style={{background:"#343741",color:"#969ba6",border:0,borderRadius:8,padding:"10px 16px"}}>Start council</button></div></div>
+      <section className="panel room">
+        <div className="roomhead"><div className="eyebrow">NEW SESSION</div><h2>Put an idea before the council.</h2><p>Ask a question. Let independent models examine it from different angles.</p></div>
+        <div className="feed">
+          {messages.length === 0 && <div className="empty"><div className="symbol">◎</div><h3>{busy ? "Calling the council…" : "The room is open."}</h3><p>{busy ? "Waiting for the first provider response." : "Your discussion will appear here, one real model response at a time."}</p></div>}
+          {messages.map((m, i) => m.type === "message" ? <article className="message" key={i}><div className="messagemeta"><strong>{m.model_name}</strong><span>ROUND {m.round}</span></div><p>{m.content}</p></article> : m.type === "provider_error" ? <article className="providererror" key={i}><strong>{m.model_name} unavailable</strong><p>{m.error}</p></article> : m.type === "session_started" ? <div className="sessionmeta" key={i}>SESSION STARTED · {Array.isArray((m as any).models) ? (m as any).models.join(" / ") : ""}</div> : null)}
+          {error && <div className="providererror">{error}</div>}
+        </div>
+        <div className="composer">
+          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="What should the council discuss?" rows={3} disabled={busy}/>
+          <div className="controls">
+            <div className="selectors">
+              <label>Mode <select value={mode} onChange={(e) => setMode(e.target.value)} disabled={busy}><option value="roundtable">Roundtable</option><option value="debate">Debate</option><option value="synthesis">Synthesis</option></select></label>
+              <label>Rounds <select value={rounds} onChange={(e) => setRounds(Number(e.target.value))} disabled={busy}><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option></select></label>
+            </div>
+            <button onClick={startCouncil} disabled={busy || !prompt.trim()}>{busy ? "Council is speaking…" : "Start council"}</button>
+          </div>
+        </div>
       </section>
     </section>
+    <footer>AI Council · Real provider calls only · Usage depends on each provider’s limits</footer>
   </main>;
 }
