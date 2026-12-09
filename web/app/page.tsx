@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";\nimport type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 function renderInline(text: string): ReactNode[] {
-  const pattern = /(\\*\\*[^*]+\\*\\*|__[^_]+__|\\*[^*\\n]+\\*|_[^_\\n]+_|\x60[^\x60]+\x60)/g;
+  const pattern = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\x60[^\x60]+\x60)/g;
   return text.split(pattern).filter(Boolean).map((part, index) => {
     if ((part.startsWith("**") && part.endsWith("**")) || (part.startsWith("__") && part.endsWith("__"))) {
       return <strong key={index}>{part.slice(2, -2)}</strong>;
@@ -19,7 +20,7 @@ function renderInline(text: string): ReactNode[] {
 }
 
 function renderMarkdown(source: string): ReactNode {
-  const lines = source.replace(/\\r\\n?/g, "\\n").split("\\n");
+  const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let paragraph: string[] = [];
   let listItems: string[] = [];
@@ -42,13 +43,13 @@ function renderMarkdown(source: string): ReactNode {
 
   lines.forEach((line) => {
     const trimmed = line.trim();
-    const unordered = trimmed.match(/^[-*+]\\s+(.+)$/);
-    const ordered = trimmed.match(/^\\d+[.)]\\s+(.+)$/);
+    const unordered = trimmed.match(/^[-*+]\s+(.+)$/);
+    const ordered = trimmed.match(/^\d+[.)]\s+(.+)$/);
     if (!trimmed) { flushParagraph(); flushList(); return; }
-    if (/^(---+|\\*\\*\\*+|___+)$/.test(trimmed)) {
+    if (/^(---+|\*\*\*+|___+)$/.test(trimmed)) {
       flushParagraph(); flushList(); blocks.push(<hr key={`hr-${blocks.length}`} />); return;
     }
-    const heading = trimmed.match(/^(#{1,4})\\s+(.+)$/);
+    const heading = trimmed.match(/^(#{1,4})\s+(.+)$/);
     if (heading) {
       flushParagraph(); flushList();
       const level = heading[1].length;
