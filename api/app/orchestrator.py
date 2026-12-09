@@ -3,22 +3,25 @@ from typing import Any
 
 from app.providers import complete
 
+MODE_GUIDANCE = {
+    "debate": "Test the strongest claims, identify counterarguments, and challenge weak reasoning without being combative.",
+    "open_council": "Offer an independent perspective, then engage constructively with earlier contributions.",
+    "research": "Prioritize evidence, distinguish established facts from estimates, and identify sources or verification needed. Never invent citations.",
+    "expert": "Respond as a domain specialist. State assumptions, technical trade-offs, and material caveats.",
+    "decision": "Compare options against explicit criteria, identify the trade-offs, and make a clear recommendation.",
+    "autonomous": "Independently identify the key problem, structure the analysis, and propose practical next steps.",
+    "trading_council": "Analyze market structure, catalysts, sentiment, invalidation, and risk/reward. Do not invent live prices or guarantee outcomes.",
+}
 
 def _system_prompt(mode: str, speaker: str) -> str:
-    base = (
+    return (
         f"You are {speaker}, one independent member of an AI Council. "
-        "Answer the user's question directly. You can respectfully challenge prior "
-        "council members when you identify a concrete flaw. Do not claim to be another model. "
-        "Distinguish facts, assumptions, and uncertainty."
+        "Answer the user's question directly. Respectfully challenge prior members when you identify a concrete flaw. "
+        "Never claim to be another model. Distinguish facts, assumptions, and uncertainty. "
+        "Keep the answer concise: target 3 short bullets and a one-sentence verdict; avoid long introductions, "
+        "repeating previous replies, and tables unless they materially improve clarity. "
+        + MODE_GUIDANCE.get(mode, MODE_GUIDANCE["open_council"])
     )
-    if mode == "debate":
-        base += " Act as a rigorous but fair debater: identify the strongest counterargument."
-    elif mode == "synthesis":
-        base += " Give your independent view first; explicitly identify agreements and unresolved disagreements."
-    else:
-        base += " Contribute your independent perspective before seeking agreement."
-    return base
-
 
 async def run_council(
     prompt: str,
@@ -35,10 +38,7 @@ async def run_council(
             messages.extend(transcript)
             try:
                 content = await complete(provider, messages, max_tokens)
-                transcript.append({
-                    "role": "assistant",
-                    "content": f"[{provider['name']}]: {content}",
-                })
+                transcript.append({"role": "assistant", "content": f"[{provider['name']}]: {content}"})
                 yield {
                     "type": "message",
                     "round": round_number,
@@ -53,41 +53,16 @@ async def run_council(
                     "model_name": provider["name"],
                     "error": str(exc)[:300],
                 }
-
-    if mode == "synthesis":
+    if mode == "decision":
         chair = providers[-1]
         synthesis_messages = [
-            {
-                "role": "system",
-                "content": (
-                    f"You are the Council Chair, powered by {chair['name']}. "
-                    "Synthesize the full discussion. Separate strong consensus, "
-                    "important disagreements, evidence gaps, and a practical conclusion. "
-                    "Do not invent agreement or facts. Keep minority views visible."
-                ),
-            },
+            {"role": "system", "content": f"You are the Council Chair, powered by {chair['name']}. Produce a concise decision brief. Separate consensus, disagreement, key trade-offs, and recommendation. Do not invent agreement."},
             *transcript,
-            {
-                "role": "user",
-                "content": (
-                    "Produce the final council synthesis now. Use clear headings: "
-                    "Consensus, Disagreements, Open Questions, Recommendation."
-                ),
-            },
+            {"role": "user", "content": "Write the final decision brief in no more than 180 words."},
         ]
         try:
             content = await complete(chair, synthesis_messages, max_tokens)
-            yield {
-                "type": "synthesis",
-                "model_id": chair["id"],
-                "model_name": chair["name"],
-                "content": content,
-            }
+            yield {"type": "synthesis", "model_id": chair["id"], "model_name": chair["name"], "content": content}
         except Exception as exc:
-            yield {
-                "type": "provider_error",
-                "model_id": chair["id"],
-                "model_name": chair["name"],
-                "error": f"Synthesis failed: {str(exc)[:250]}",
-            }
+            yield {"type": "provider_error", "model_id": chair["id"], "model_name": chair["name"], "error": f"Decision brief failed: {str(exc)[:250]}"}
     yield {"type": "session_finished"}
