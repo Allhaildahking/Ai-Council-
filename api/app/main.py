@@ -1,5 +1,10 @@
+import json
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from app.orchestrator import run_council, configured_providers
 
 app = FastAPI(title="AI Council API", version="0.1.0")
 app.add_middleware(
@@ -10,11 +15,42 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+class CouncilRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=12000)
+    mode: str = Field(default="roundtable", pattern="^(roundtable|debate|synthesis)$")
+    rounds: int = Field(default=1, ge=1, le=3)
+    max_tokens_per_model: int = Field(default=500, ge=64, le=1200)
+
 @app.get("/health")
 async def health():
     return {"status": "ok", "service": "ai-council-api"}
 
 @app.get("/api/v1/capabilities")
 async def capabilities():
-    # Report only configured providers; never fabricate model availability.
-    return {"modes": ["roundtable", "debate", "synthesis"], "providers": [], "live_models_configured": False}
+    providers = configured_providers()
+    return {
+        "modes": ["roundtable", "debate", "synthesis"],
+        "providers": [{"id": p["id"], "name": p["name"], "model": p["model"]} for p in providers],
+        "live_models_configured": len(providers) > 0,
+    }
+
+@app.post("/api/v1/council")
+async def council(request: CouncilRequest):
+    providers = configured_providers()
+    if not providers:
+        return {"error": "No providers configured. Add COUNCIL_PROVIDERS to the API environment."}
+
+    async def events():
+        async for event in run_council(
+            prompt=request.prompt,
+            mode=request.mode,
+            rounds=request.rounds,
+            max_tokens=request.max_tokens_per_model,
+            providers=providers,
+        ):
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\\n\\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+    })
