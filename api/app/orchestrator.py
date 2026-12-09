@@ -6,11 +6,13 @@ from app.providers import complete
 MODE_GUIDANCE = {
     "debate": "Test the strongest claims, identify counterarguments, and challenge weak reasoning without being combative.",
     "open_council": "Offer an independent perspective, then engage constructively with earlier contributions.",
+    "roundtable": "Offer an independent perspective, then engage constructively with earlier contributions.",
     "research": "Prioritize evidence, distinguish established facts from estimates, and identify sources or verification needed. Never invent citations.",
     "expert": "Respond as a domain specialist. State assumptions, technical trade-offs, and material caveats.",
     "decision": "Compare options against explicit criteria, identify the trade-offs, and make a clear recommendation.",
     "autonomous": "Independently identify the key problem, structure the analysis, and propose practical next steps.",
     "trading_council": "Analyze market structure, catalysts, sentiment, invalidation, and risk/reward. Do not invent live prices or guarantee outcomes.",
+    "synthesis": "Give your independent view first; identify agreements and unresolved disagreements.",
 }
 
 def _system_prompt(mode: str, speaker: str) -> str:
@@ -53,16 +55,16 @@ async def run_council(
                     "model_name": provider["name"],
                     "error": str(exc)[:300],
                 }
-    if mode == "decision":
+    if mode in ("decision", "synthesis"):
         chair = providers[-1]
         synthesis_messages = [
             {"role": "system", "content": f"You are the Council Chair, powered by {chair['name']}. Produce a concise decision brief. Separate consensus, disagreement, key trade-offs, and recommendation. Do not invent agreement."},
             *transcript,
-            {"role": "user", "content": "Write the final decision brief in no more than 180 words."},
+            {"role": "user", "content": "Write the final council synthesis in no more than 180 words."},
         ]
         try:
             content = await complete(chair, synthesis_messages, max_tokens)
             yield {"type": "synthesis", "model_id": chair["id"], "model_name": chair["name"], "content": content}
         except Exception as exc:
-            yield {"type": "provider_error", "model_id": chair["id"], "model_name": chair["name"], "error": f"Decision brief failed: {str(exc)[:250]}"}
+            yield {"type": "provider_error", "model_id": chair["id"], "model_name": chair["name"], "error": f"Synthesis failed: {str(exc)[:250]}"}
     yield {"type": "session_finished"}
