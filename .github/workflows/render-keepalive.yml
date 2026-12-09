@@ -1,0 +1,27 @@
+name: Render Keep Alive
+
+on:
+  schedule:
+    - cron: "*/14 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-keep-alive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Wake AI Council API
+        run: |
+          curl --fail --silent --show-error --max-time 25 --retry 2 --retry-delay 3 \
+            https://ai-council-api-rqsy.onrender.com/health >/dev/null
+      - name: Wake AI Council web service
+        run: |
+          curl --fail --silent --show-error --max-time 25 --retry 2 --retry-delay 3 \
+            https://ai-council-web-a46k.onrender.com/ >/dev/null
