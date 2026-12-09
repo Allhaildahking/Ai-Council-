@@ -53,9 +53,9 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
     model = provider["model"]
     request_tokens = max(max_tokens, 2500) if is_openrouter else max_tokens
     if model == "recursive/flint-v1.1:free":
-        # Flint is reasoning-capable; exclude internal reasoning and reserve a
-        # larger generation budget so the visible answer is not truncated.
-        request_tokens = max(max_tokens, 4000)
+        # Flint spends a substantial part of its output budget on internal
+        # reasoning. Leave enough headroom for a visible council response.
+        request_tokens = max(max_tokens, 10000)
 
     headers = {
         "Authorization": f"Bearer {provider['api_key']}",
@@ -73,14 +73,12 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
     }
     if model == "meta/muse-ember-1.1:free":
         payload["reasoning"] = {"effort": "minimal", "exclude": True}
-    # Flint's own OpenRouter example uses the standard chat-completions
-    # payload without a reasoning override. Omit that field for compatibility.
+    # Flint's documented request works with the standard payload. Avoid
+    # provider-specific reasoning overrides until their support is verified.
 
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
         response = await client.post(url, headers=headers, json=payload)
         if response.is_error:
-            # Preserve OpenRouter's structured error body; httpx's default
-            # exception only reports the status and hides the useful cause.
             detail = response.text[:1200]
             raise RuntimeError(
                 f"Provider HTTP {response.status_code}: {detail}"
