@@ -71,8 +71,12 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
         "max_tokens": request_tokens,
         "temperature": 0.6,
     }
-    if model in {"meta/muse-ember-1.1:free", "recursive/flint-v1.1:free"}:
+    if model == "meta/muse-ember-1.1:free":
         payload["reasoning"] = {"effort": "minimal", "exclude": True}
+    elif model == "recursive/flint-v1.1:free":
+        # Cap internal reasoning directly; "effort" alone did not stop Flint
+        # from consuming the full max_tokens budget on this provider route.
+        payload["reasoning"] = {"max_tokens": 512, "exclude": True}
 
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
         response = await client.post(url, headers=headers, json=payload)
