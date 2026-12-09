@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from app.orchestrator import run_council
 from app.providers import configured_providers
 
-app = FastAPI(title="AI Council API", version="0.2.0")
+app = FastAPI(title="AI Council API", version="0.3.0")
 origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if item.strip()]
 app.add_middleware(
     CORSMiddleware,
@@ -19,11 +19,13 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization"],
 )
 
+COUNCIL_MODES = ["debate", "open_council", "research", "expert", "decision", "autonomous", "trading_council"]
+
 class CouncilRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=12000)
-    mode: str = Field(default="roundtable", pattern="^(roundtable|debate|synthesis)$")
-    rounds: int = Field(default=1, ge=1, le=3)
-    max_tokens_per_model: int = Field(default=1000, ge=64, le=1200)
+    mode: str = Field(default="open_council", pattern="^(debate|open_council|research|expert|decision|autonomous|trading_council)$")
+    rounds: int = Field(default=1, ge=1, le=5)
+    max_tokens_per_model: int = Field(default=420, ge=64, le=1200)
 
 @app.get("/health")
 async def health():
@@ -33,7 +35,7 @@ async def health():
 async def capabilities():
     providers = configured_providers()[:5]
     return {
-        "modes": ["roundtable", "debate", "synthesis"],
+        "modes": COUNCIL_MODES,
         "providers": [{"id": p["id"], "name": p["name"], "model": p["model"]} for p in providers],
         "live_models_configured": len(providers) > 0,
     }
@@ -51,7 +53,7 @@ async def council(request: CouncilRequest):
             max_tokens=request.max_tokens_per_model,
             providers=providers,
         ):
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\\n\\n"
     return StreamingResponse(events(), media_type="text/event-stream", headers={
         "Cache-Control": "no-cache, no-transform",
         "X-Accel-Buffering": "no",
