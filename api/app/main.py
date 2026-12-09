@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from app.orchestrator import run_council
 from app.providers import configured_providers
 
-app = FastAPI(title="AI Council API", version="0.3.0")
+app = FastAPI(title="AI Council API", version="0.3.1")
 origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if item.strip()]
 app.add_middleware(
     CORSMiddleware,
@@ -23,7 +23,8 @@ COUNCIL_MODES = ["debate", "open_council", "research", "expert", "decision", "au
 
 class CouncilRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=12000)
-    mode: str = Field(default="open_council", pattern="^(debate|open_council|research|expert|decision|autonomous|trading_council)$")
+    # roundtable and synthesis remain accepted for backwards compatibility.
+    mode: str = Field(default="open_council", pattern="^(debate|open_council|research|expert|decision|autonomous|trading_council|roundtable|synthesis)$")
     rounds: int = Field(default=1, ge=1, le=5)
     max_tokens_per_model: int = Field(default=420, ge=64, le=1200)
 
@@ -53,7 +54,7 @@ async def council(request: CouncilRequest):
             max_tokens=request.max_tokens_per_model,
             providers=providers,
         ):
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\\n\\n"
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
     return StreamingResponse(events(), media_type="text/event-stream", headers={
         "Cache-Control": "no-cache, no-transform",
         "X-Accel-Buffering": "no",
