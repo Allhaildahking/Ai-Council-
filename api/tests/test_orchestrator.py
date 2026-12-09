@@ -66,3 +66,24 @@ def test_synthesis_mode_emits_a_chair_summary(monkeypatch):
     assert synthesis[0]["model_name"] == "Model Two"
     assert len(calls) == 3
     assert any("[Model One]: Output by Model One" in item["content"] for item in calls[-1][1])
+
+
+def test_explicit_one_sentence_request_uses_concise_instructions():
+    assert orchestrator._is_concise_request("In one short sentence define success")
+    prompt = orchestrator._system_prompt("roundtable", "Model One", concise=True)
+    assert "exactly one short sentence" in prompt
+    assert "No bullets" in prompt
+
+
+def test_concise_answer_removes_prefix_and_extra_sentences():
+    answer = orchestrator._concise_visible_answer(
+        "Model One: Success is achieving a meaningful goal. It can take many forms. Verdict: progress matters.",
+        "Model One",
+    )
+    assert answer == "Success is achieving a meaningful goal."
+
+
+def test_normal_prompt_keeps_standard_response_format():
+    assert not orchestrator._is_concise_request("Compare the advantages and risks of both options")
+    prompt = orchestrator._system_prompt("decision", "Model One", concise=False)
+    assert "2-3 short" in prompt
