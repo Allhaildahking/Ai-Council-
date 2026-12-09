@@ -87,3 +87,33 @@ def test_normal_prompt_keeps_standard_response_format():
     assert not orchestrator._is_concise_request("Compare the advantages and risks of both options")
     prompt = orchestrator._system_prompt("decision", "Model One", concise=False)
     assert "2-3 short" in prompt
+
+
+def test_concise_request_is_enforced_for_members_and_synthesis(monkeypatch):
+    calls = []
+
+    async def fake_complete(provider, messages, max_tokens):
+        calls.append((provider["name"], messages[0]["content"], max_tokens))
+        return f"{provider['name']}: First sentence. Extra explanation and verdict."
+
+    monkeypatch.setattr(orchestrator, "complete", fake_complete)
+    providers = [{"id": "one", "name": "Model One", "model": "one"}]
+
+    async def collect():
+        return [
+            event async for event in orchestrator.run_council(
+                prompt="In one short sentence define success",
+                mode="synthesis",
+                rounds=1,
+                max_tokens=420,
+                providers=providers,
+            )
+        ]
+
+    events = asyncio.run(collect())
+    messages = [event for event in events if event["type"] == "message"]
+    synthesis = [event for event in events if event["type"] == "synthesis"]
+    assert messages[0]["content"] == "First sentence."
+    assert synthesis[0]["content"] == "First sentence."
+    assert all(call[2] == 96 for call in calls)
+    assert all("exactly one short sentence" in call[1].lower() for call in calls)
