@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 
 export const dynamic = "force-dynamic";
 
+const MAX_COUNCIL_BODY_BYTES = 256 * 1024;
+
 const councilStarts: number[] = [];
 function consumeCouncilSlot(): number | null {
   const now = Date.now();
@@ -49,11 +51,11 @@ export async function POST(request: NextRequest) {
   }
 
   const contentLength = Number(request.headers.get("content-length") || 0);
-  if (Number.isFinite(contentLength) && contentLength > 64 * 1024) {
+  if (Number.isFinite(contentLength) && contentLength > MAX_COUNCIL_BODY_BYTES) {
     return Response.json({ detail: "Council request body is too large." }, { status: 413 });
   }
 
-  const body = await readLimitedBody(request, 64 * 1024);
+  const body = await readLimitedBody(request, MAX_COUNCIL_BODY_BYTES);
   if (body === null) {
     return Response.json({ detail: "Council request body is too large." }, { status: 413 });
   }
