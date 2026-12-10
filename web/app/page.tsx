@@ -72,7 +72,8 @@ export default function Home() {
   const [providers,setProviders]=useState<Provider[]>([]);
   const [sessions,setSessions]=useState<SavedSession[]>([]);
   const [currentSessionId,setCurrentSessionId]=useState<string|null>(null);
-  const [apiReady,setApiReady]=useState(false);\n  const [apiLoading,setApiLoading]=useState(true);
+  const [apiReady,setApiReady]=useState(false);
+  const [apiLoading,setApiLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [mobileTab,setMobileTab]=useState("chat");
