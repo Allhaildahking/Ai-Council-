@@ -76,7 +76,8 @@ export default function Home() {
   const [currentSessionId,setCurrentSessionId]=useState<string|null>(null);
   const [apiReady,setApiReady]=useState(false);
   const [apiLoading,setApiLoading]=useState(true);
-  const [busy,setBusy]=useState(false);\n  const [submittedPrompt,setSubmittedPrompt]=useState("");\n  const [userScrolledUp,setUserScrolledUp]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [userScrolledUp,setUserScrolledUp]=useState(false);
   const [error,setError]=useState("");
   const [mobileTab,setMobileTab]=useState("chat");
   const abortRef=useRef<AbortController|null>(null);
@@ -104,7 +105,8 @@ export default function Home() {
       .catch(()=>{if(active){setProviders([]);setApiReady(false);setApiLoading(false);}});
     return ()=>{active=false;abortRef.current?.abort();};
   },[]);
-  useEffect(()=>{ if(!userScrolledUp) feedRef.current?.scrollTo({top:feedRef.current.scrollHeight,behavior:"smooth"}); },[messages,userScrolledUp]);\n  function handleFeedScroll(){ const node=feedRef.current; if(!node)return; const distance=node.scrollHeight-node.scrollTop-node.clientHeight; setUserScrolledUp(distance>120); }
+  useEffect(()=>{ if(!userScrolledUp) feedRef.current?.scrollTo({top:feedRef.current.scrollHeight,behavior:"smooth"}); },[messages,userScrolledUp]);
+  function handleFeedScroll(){ const node=feedRef.current; if(!node)return; const distance=node.scrollHeight-node.scrollTop-node.clientHeight; setUserScrolledUp(distance>120); }
 
   async function startCouncil(overridePrompt?: string) {
     const requestPrompt=(overridePrompt??prompt).trim();
@@ -137,13 +139,16 @@ export default function Home() {
     } catch(e) { if(e instanceof Error&&e.name==="AbortError"){if(abortRef.current===controller) setMessages(current=>[...current,{type:"session_stopped"}]);} else setError(e instanceof Error?e.message:"Unable to reach the Council API."); }
     finally {setBusy(false);abortRef.current=null;}
   }
-  function stopCouncil(){abortRef.current?.abort();}\n  function jumpToLive(){setUserScrolledUp(false);feedRef.current?.scrollTo({top:feedRef.current.scrollHeight,behavior:"smooth"});}\n  function chooseStarter(value:string){setPrompt(value);void startCouncil(value);}
+  function stopCouncil(){abortRef.current?.abort();}
+  function jumpToLive(){setUserScrolledUp(false);feedRef.current?.scrollTo({top:feedRef.current.scrollHeight,behavior:"smooth"});}
+  function chooseStarter(value:string){setPrompt(value);void startCouncil(value);}
   function newSession(){if(busy){abortRef.current?.abort();abortRef.current=null;}setMessages([]);setPrompt("");setError("");setCurrentSessionId(null);setMobileTab("chat");}
   function openSession(session:SavedSession){if(busy){abortRef.current?.abort();abortRef.current=null;}setCurrentSessionId(session.id);setPrompt(session.prompt||session.title);setMode(session.mode);setMessages(session.messages);setError("");setMobileTab("chat");}
 
   const feed=<div className="feed" ref={feedRef} onScroll={handleFeedScroll} aria-live="polite" aria-relevant="additions">
     {messages.length===0&&<div className="empty"><div className="empty-mark"><Scale size={30}/></div><h2>{busy?"Calling the council…":"Put an idea before the council."}</h2><p>{busy?"Waiting for the first model response.":apiLoading?"Connecting to the council API…":providers.length?`${providers.length} configured providers. Round one is independent; later rounds read earlier replies.`:"No providers are configured on the API server yet."}</p>{!busy&&providers.length>0&&<div className="starter-prompts">{STARTER_PROMPTS.map(item=><button key={item} onClick={()=>chooseStarter(item)}>{item}<ArrowUpRight size={13}/></button>)}</div>}</div>}
-    {messages.map((m,i)=>m.type==="user_prompt"?<article className="user-prompt" key={`prompt-${i}`}><span>You</span><p>{m.content}</p></article>:null)}\n    {busy&&messages.filter(m=>m.type==="message").length===0&&<div className="thinking-row"><span className="thinking-dot"/><span>Waiting for the first model response</span></div>}
+    {messages.map((m,i)=>m.type==="user_prompt"?<article className="user-prompt" key={`prompt-${i}`}><span>You</span><p>{m.content}</p></article>:null)}
+    {busy&&messages.filter(m=>m.type==="message").length===0&&<div className="thinking-row"><span className="thinking-dot"/><span>Waiting for the first model response</span></div>}
     {messages.map((m,i)=>m.type==="message"?<article className={`message ${m.round&&m.round>1?"threaded":""}`} key={i}><div className="message-head"><span className={`avatar ${providerTone({id:m.model_id||"",name:m.model_name||""})}`}>{(m.model_name||"M").slice(0,1).toUpperCase()}</span><div className="message-identity"><strong>{m.model_name}</strong><small>COUNCIL MEMBER · ROUND {m.round}{m.round&&m.round>1?" · REPLY ROUND":""}</small></div><span className="message-tag">{m.used_fallback?"FALLBACK ROUTE":"RESPONSE"}</span></div><div className="markdown">{renderMarkdown(m.content||"")}</div>{m.used_fallback&&m.served_model&&<div className="served-model">Served by {m.served_model}</div>}</article>
       :m.type==="synthesis"?<article className="message synthesis" key={i}><div className="message-head"><span className="avatar system"><Sparkles size={14}/></span><div className="message-identity"><strong>Draft synthesis</strong><small>COUNCIL CHAIR · {m.model_name}</small></div></div><div className="markdown">{renderMarkdown(m.content||"")}</div></article>
       :m.type==="provider_error"?<article className="provider-error" key={i}><strong>{m.model_name} unavailable</strong><p>{m.error}</p></article>
