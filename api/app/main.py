@@ -4,12 +4,13 @@ import secrets
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app.approvals import ApprovalError, approval_store
 from app.orchestrator import run_council
 from app.providers import configured_providers
+from app.mcp_transport import handle_mcp_request
 from app.tool_registry import list_tools
 
 app = FastAPI(title="AI Council API", version="0.3.1")
@@ -19,7 +20,7 @@ app.add_middleware(
     allow_origins=origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "Accept", "MCP-Protocol-Version", "Mcp-Method", "Mcp-Name", "X-Council-Gateway-Key"],
 )
 
 COUNCIL_MODES = ["debate", "open_council", "research", "expert", "decision", "autonomous", "trading_council"]
@@ -90,6 +91,41 @@ async def capabilities(_: None = Depends(require_gateway)):
 @app.get("/api/v1/tools")
 async def tools_manifest(_: None = Depends(require_gateway)):
     return {"tools": list_tools(), "execution_enabled": False}
+
+@app.post("/mcp")
+async def mcp_endpoint(request: Request, _: None = Depends(require_gateway)):
+    origin = request.headers.get("origin")
+    if origin and origin not in origins:
+        raise HTTPException(status_code=403, detail="MCP origin is not allowed.")
+
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/json":
+        raise HTTPException(status_code=415, detail="MCP requests must use application/json.")
+
+    accepted = {
+        value.split(";", 1)[0].strip().lower()
+        for value in request.headers.get("accept", "").split(",")
+    }
+    if not {"application/json", "text/event-stream"}.issubset(accepted):
+        raise HTTPException(
+            status_code=406,
+            detail="MCP clients must accept application/json and text/event-stream.",
+        )
+
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid JSON request body.")
+
+    response, status_code = handle_mcp_request(
+        payload,
+        protocol_header=request.headers.get("mcp-protocol-version", ""),
+        method_header=request.headers.get("mcp-method", ""),
+        name_header=request.headers.get("mcp-name", ""),
+        providers=configured_providers()[:5],
+        integration_manifest=list_tools(),
+    )
+    return JSONResponse(response, status_code=status_code)
 
 @app.post("/api/v1/approvals")
 async def create_approval(request: ApprovalCreateRequest, _: None = Depends(require_gateway)):
