@@ -102,6 +102,7 @@ async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
     if request.active_provider_ids is not None:
         active = set(request.active_provider_ids)
         providers = [p for p in providers if p["id"] in active]
+    providers = providers[:5]
     for provider in providers:
         role = request.provider_roles.get(provider["id"], "Generalist")
         if role not in allowed_roles:
