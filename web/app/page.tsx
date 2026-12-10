@@ -145,7 +145,7 @@ export default function Home() {
     if(continuing&&previousRound>=5){setError("This session has reached the five-round cap. Start a new session to continue.");return;}
     const prior_context=continuing?previousMessages.flatMap(m=>m.type==="user_prompt"?[{role:"user",content:m.content||""}]:m.type==="message"?[{role:"assistant",content:`[${m.model_name||"Council member"}]: ${m.content||""}`}]:[]):[];
     const pinned_models=continuing?previousMessages.reduce<Record<string,string>>((pins,m)=>{if((m.type==="message"||m.type==="round_summary")&&m.model_id&&m.served_model)pins[m.model_id]=m.served_model;return pins;},{}):{};
-    const controller=new AbortController(); abortRef.current=controller;
+    const controller=new AbortController(); abortRef.current=controller;let sawStopped=false;
     setActivePrompt(requestPrompt);setPrompt("");
     setBusy(true);setError("");setUserScrolledUp(false);
     setMessages(current=>continuing?[...current,{type:"user_prompt",content:requestPrompt}]:[{type:"user_prompt",content:requestPrompt}]);
@@ -154,7 +154,7 @@ export default function Home() {
       const response=await fetch("/api/v1/council",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:requestPrompt,mode,rounds:continuing?1:rounds,round_offset:continuing?previousRound:0,prior_context,max_tokens_per_model:maxTokens,user_providers:byokProviders.filter(p=>providerActive[p.id]!==false).map(({id,vendor,api_key,account_id,model})=>({id,vendor,api_key,account_id:account_id||"",model})),active_provider_ids:activeProviders.map(p=>p.id),provider_roles:providerRoles,pinned_models,auto_summary:autoSummaryEnabled}),signal:controller.signal});
       if(!response.ok){let detail=`Council API returned ${response.status}`;try{const body=await response.json();detail=body.detail||detail;}catch{}throw new Error(detail);}
       if(!response.body) throw new Error("The server did not open a response stream.");
-      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",sawFinished=false,sawStopped=false;
+      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",sawFinished=false;
       const consumeFrame=(frame:string)=>{
         const data=frame.split(/\r?\n/).filter(line=>line.startsWith("data:")).map(line=>line.slice(5).replace(/^ /,"")).join("\n");
         if(!data.trim())return;
