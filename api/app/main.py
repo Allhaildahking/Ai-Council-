@@ -7,8 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.approvals import ApprovalError, approval_store
 from app.orchestrator import run_council
 from app.providers import configured_providers
+from app.tool_registry import list_tools
 
 app = FastAPI(title="AI Council API", version="0.3.1")
 origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if item.strip()]
@@ -46,6 +48,22 @@ class CouncilRequest(BaseModel):
     active_provider_ids: list[str] | None = None
     provider_roles: dict[str, str] = Field(default_factory=dict)
     pinned_models: dict[str, str] = Field(default_factory=dict)
+    auto_summary: bool = Field(default=True)
+
+class ApprovalCreateRequest(BaseModel):
+    action: str = Field(min_length=1, max_length=80)
+    tool_id: str = Field(min_length=1, max_length=120)
+    target: str = Field(min_length=1, max_length=500)
+    parameters: dict = Field(default_factory=dict)
+    estimated_cost: str = Field(default="unknown", max_length=120)
+    requested_by: str = Field(default="unverified-client", max_length=120)
+
+class ApprovalTokenRequest(BaseModel):
+    approval_token: str = Field(min_length=20, max_length=160)
+
+class ApprovalDecisionRequest(ApprovalTokenRequest):
+    decision: str = Field(pattern="^(approved|rejected)$")
+
 
 @app.get("/health")
 async def health():
@@ -59,6 +77,35 @@ async def capabilities(_: None = Depends(require_gateway)):
         "providers": [{"id": p["id"], "name": p["name"], "model": p["model"]} for p in providers],
         "live_models_configured": len(providers) > 0,
     }
+
+@app.get("/api/v1/tools")
+async def tools_manifest(_: None = Depends(require_gateway)):
+    return {"tools": list_tools(), "execution_enabled": False}
+
+@app.post("/api/v1/approvals")
+async def create_approval(request: ApprovalCreateRequest, _: None = Depends(require_gateway)):
+    try:
+        return approval_store.create(
+            action=request.action, tool_id=request.tool_id, target=request.target,
+            parameters=request.parameters, estimated_cost=request.estimated_cost,
+            requested_by=request.requested_by,
+        )
+    except ApprovalError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@app.post("/api/v1/approvals/{approval_id}/verify")
+async def get_approval(approval_id: str, request: ApprovalTokenRequest, _: None = Depends(require_gateway)):
+    try:
+        return approval_store.get(approval_id, request.approval_token)
+    except ApprovalError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+@app.post("/api/v1/approvals/{approval_id}/decision")
+async def decide_approval(approval_id: str, request: ApprovalDecisionRequest, _: None = Depends(require_gateway)):
+    try:
+        return approval_store.decide(approval_id, request.approval_token, request.decision)
+    except ApprovalError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 @app.post("/api/v1/council")
 async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
@@ -126,6 +173,7 @@ async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
             providers=providers,
             prior_context=safe_context,
             round_offset=request.round_offset,
+            auto_summary=request.auto_summary,
         ):
             yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
     return StreamingResponse(events(), media_type="text/event-stream", headers={

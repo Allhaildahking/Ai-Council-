@@ -277,3 +277,130 @@ def test_follow_up_rejects_unconfigured_pinned_model(monkeypatch):
     )
     assert response.status_code == 200
     assert "served_model" not in observed["providers"][0]
+
+
+def test_tool_manifest_marks_unimplemented_adapters_disabled():
+    response = TestClient(main.app).get("/api/v1/tools")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["execution_enabled"] is False
+    assert payload["tools"]
+    assert all(tool["enabled"] is False for tool in payload["tools"])
+
+
+def test_approval_requires_allowlisted_write_action():
+    response = TestClient(main.app).post(
+        "/api/v1/approvals",
+        json={"action": "arbitrary.action", "tool_id": "github.anything", "target": "repo"},
+    )
+    assert response.status_code == 422
+
+
+def test_approval_is_bound_to_token_and_never_executes_action():
+    client = TestClient(main.app)
+    created = client.post(
+        "/api/v1/approvals",
+        json={
+            "action": "github.pull_request.create",
+            "tool_id": "github.pull_request.create",
+            "target": "Allhaildahking/Ai-Council-",
+            "parameters": {"head": "feature", "base": "main"},
+            "estimated_cost": "no charge expected",
+        },
+    )
+    assert created.status_code == 200
+    pending = created.json()
+    assert pending["status"] == "pending"
+    token = pending["approval_token"]
+    decided = client.post(
+        f"/api/v1/approvals/{pending['approval_id']}/decision",
+        json={"approval_token": token, "decision": "approved"},
+    )
+    assert decided.status_code == 200
+    assert decided.json()["status"] == "approved"
+    assert "approval_token" not in decided.json()
+    # Approval is a recorded decision only; there is deliberately no execution result.
+    assert "execution" not in decided.json()
+
+
+def test_approval_rejects_wrong_token():
+    client = TestClient(main.app)
+    created = client.post(
+        "/api/v1/approvals",
+        json={"action": "youtube.video.upload", "tool_id": "youtube.video.upload", "target": "channel/video"},
+    ).json()
+    response = client.post(
+        f"/api/v1/approvals/{created['approval_id']}/decision",
+        json={"approval_token": "wrong-token-that-is-long-enough", "decision": "approved"},
+    )
+    assert response.status_code == 409
+
+
+def test_approval_rejects_action_tool_mismatch():
+    response = TestClient(main.app).post(
+        "/api/v1/approvals",
+        json={
+            "action": "youtube.video.upload",
+            "tool_id": "trading.order.submit",
+            "target": "channel/video",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_council_forwards_auto_summary_preference(monkeypatch):
+    observed = {}
+    monkeypatch.setattr(main, "configured_providers", lambda: [
+        {"id": "alpha", "name": "Alpha", "model": "alpha-v1"}
+    ])
+
+    async def fake_run_council(**kwargs):
+        observed.update(kwargs)
+        yield {"type": "session_started", "models": ["Alpha"]}
+        yield {"type": "session_finished"}
+
+    monkeypatch.setattr(main, "run_council", fake_run_council)
+    response = TestClient(main.app).post(
+        "/api/v1/council",
+        json={"prompt": "Quick check", "rounds": 1, "auto_summary": False},
+    )
+    assert response.status_code == 200
+    assert observed["auto_summary"] is False
+
+
+def test_approval_lookup_requires_capability_token():
+    client = TestClient(main.app)
+    pending = client.post(
+        "/api/v1/approvals",
+        json={
+            "action": "github.pull_request.create",
+            "tool_id": "github.pull_request.create",
+            "target": "owner/repo",
+        },
+    ).json()
+    response = client.post(
+        f"/api/v1/approvals/{pending['approval_id']}/verify",
+        json={"approval_token": pending["approval_token"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "pending"
+
+
+def test_approval_expires_and_cannot_be_approved_after_expiry():
+    from datetime import datetime, timedelta, timezone
+    from app.approvals import ApprovalError, ApprovalStore
+
+    store = ApprovalStore()
+    pending = store.create(
+        action="github.pull_request.create",
+        tool_id="github.pull_request.create",
+        target="owner/repo",
+        parameters={"head": "topic", "base": "main"},
+    )
+    store._records[pending["approval_id"]]["expires_at"] = (
+        datetime.now(timezone.utc) - timedelta(seconds=1)
+    ).isoformat()
+    expired = store.get(pending["approval_id"], pending["approval_token"])
+    assert expired["status"] == "expired"
+    with pytest.raises(ApprovalError):
+        store.decide(pending["approval_id"], pending["approval_token"], "approved")
