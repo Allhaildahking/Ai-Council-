@@ -1,0 +1,28 @@
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+!**/.env.example
+!.env.sample
+!**/.env.sample
+
+# JavaScript / Next.js
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Logs and local OS files
+*.log
+.DS_Store
