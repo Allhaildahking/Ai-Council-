@@ -492,3 +492,48 @@ def test_tool_manifest_exposes_json_schemas_without_enabling_execution():
     assert tools["github.pull_request.create"]["input_schema"]["required"] == ["head", "base", "title"]
     assert tools["trading.order.submit"]["input_schema"]["properties"]["quantity"]["type"] == "string"
     assert all(tool["enabled"] is False for tool in tools.values())
+
+
+
+def test_upload_contract_keeps_new_video_private_until_separate_publish():
+    from app.tool_registry import validate_tool_arguments
+
+    validate_tool_arguments(
+        "youtube.video.upload",
+        {"file_ref": "file-1", "title": "Draft", "privacy_status": "private"},
+    )
+    with pytest.raises(ValueError):
+        validate_tool_arguments(
+            "youtube.video.upload",
+            {"file_ref": "file-1", "title": "Draft", "privacy_status": "public"},
+        )
+
+
+def test_trading_contract_requires_positive_limit_price_and_separates_market_orders():
+    from app.tool_registry import validate_tool_arguments
+
+    base = {
+        "exchange": "example",
+        "symbol": "BTCUSDT",
+        "side": "buy",
+        "order_type": "limit",
+        "quantity": "0.01",
+        "client_order_id": "council-order-001",
+    }
+    with pytest.raises(ValueError, match="require an explicit price"):
+        validate_tool_arguments("trading.order.submit", base)
+
+    validate_tool_arguments(
+        "trading.order.submit",
+        {**base, "price": "50000.00"},
+    )
+    with pytest.raises(ValueError, match="must be greater than zero"):
+        validate_tool_arguments(
+            "trading.order.submit",
+            {**base, "price": "0"},
+        )
+    with pytest.raises(ValueError, match="must not include a limit price"):
+        validate_tool_arguments(
+            "trading.order.submit",
+            {**base, "order_type": "market", "price": "50000"},
+        )
