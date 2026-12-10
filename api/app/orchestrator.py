@@ -172,7 +172,7 @@ async def run_council(
                     "error": str(exc)[:300],
                 }
         # Summarize this completed round before the next round starts.
-        if round_successful:
+        if round_successful and not _is_concise_request(prompt):
             moderator = next(
                 (p for p in round_successful if p.get("role") == "Moderator"),
                 round_successful[-1],
@@ -212,21 +212,28 @@ async def run_council(
                 }
     if mode in ("decision", "synthesis") and successful_providers:
         chair = next((p for p in successful_providers if p.get("role") == "Moderator"), successful_providers[-1])
+        concise_synthesis = _is_concise_request(prompt)
         synthesis_messages = [
             {
                 "role": "system",
                 "content": (
+                    f"You are the Council Chair, powered by {chair['name']}. Return exactly one short sentence. "
+                    "No bullets, headings, explanation, or verdict. Do not invent agreement."
+                    if concise_synthesis else
                     f"You are the Council Chair, powered by {chair['name']}. "
                     "Produce a concise decision brief. Separate consensus, disagreement, key trade-offs, "
                     "and recommendation. Preserve meaningful dissent. Do not invent agreement."
                 ),
             },
             *transcript,
-            {"role": "user", "content": "Write the final council synthesis in no more than 180 words. Identify the strongest argument, strongest objection, and unresolved disagreement."},
+            {"role": "user", "content": "Write the final council synthesis in one short sentence." if concise_synthesis else "Write the final council synthesis in no more than 180 words. Identify the strongest argument, strongest objection, and unresolved disagreement."},
         ]
         try:
             content = await complete(chair, synthesis_messages, max_tokens)
-            yield {"type": "synthesis", "model_id": chair["id"], "model_name": chair["name"], "content": _clean_visible_answer(content, chair["name"])}
+            content = _clean_visible_answer(content, chair["name"])
+            if concise_synthesis:
+                content = _concise_visible_answer(content, chair["name"])
+            yield {"type": "synthesis", "model_id": chair["id"], "model_name": chair["name"], "content": content}
         except Exception as exc:
             yield {"type": "provider_error", "model_id": chair["id"], "model_name": chair["name"], "error": f"Synthesis failed: {str(exc)[:250]}"}
     elif mode in ("decision", "synthesis"):
