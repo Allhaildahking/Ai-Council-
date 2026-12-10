@@ -112,8 +112,9 @@ export default function Home() {
       const response=await fetch("/api/v1/council",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:prompt.trim(),mode,rounds,max_tokens_per_model:420}),signal:controller.signal});
       if(!response.ok){let detail=`Council API returned ${response.status}`;try{const body=await response.json();detail=body.detail||detail;}catch{}throw new Error(detail);}
       if(!response.body) throw new Error("The server did not open a response stream.");
-      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
-      while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split("\n\n");buffer=frames.pop()||"";for(const frame of frames){const line=frame.split("\n").find(x=>x.startsWith("data: "));if(line){const event=JSON.parse(line.slice(6)) as CouncilMessage;setMessages(current=>[...current,event]);}}}
+      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",sawFinished=false;
+      while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split("\\n\\n");buffer=frames.pop()||"";for(const frame of frames){const line=frame.split("\\n").find(x=>x.startsWith("data: "));if(line){const event=JSON.parse(line.slice(6)) as CouncilMessage;if(event.type==="session_finished")sawFinished=true;setMessages(current=>[...current,event]);}}}
+      if(!sawFinished&&!controller.signal.aborted){setMessages(current=>[...current,{type:"session_error",error:"The response stream closed before the Council sent its completion event. Some responses may be missing; start a new session to retry."}]);}
     } catch(e) { if(e instanceof Error&&e.name==="AbortError"){if(abortRef.current===controller) setMessages(current=>[...current,{type:"session_stopped"}]);} else setError(e instanceof Error?e.message:"Unable to reach the Council API."); }
     finally {setBusy(false);abortRef.current=null;}
   }
