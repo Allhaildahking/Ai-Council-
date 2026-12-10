@@ -65,5 +65,6 @@ Expand to more tools only after the connector framework, permissions, audit trai
 - Never expose API keys to models or the browser; tools receive scoped credentials server-side.
 - No silent destructive actions or unapproved public publishing.
 - Users own their project data and can disconnect integrations.
-- During development, prefer no-cost provider options where practical and never introduce a paid dependency or automatic paid fallback without explicit approval.\n- Defer AI Council subscription tiers, pricing and monetisation until public-release planning.
+- During development, prefer no-cost provider options where practical and never introduce a paid dependency or automatic paid fallback without explicit approval.
+- Defer AI Council subscription tiers, pricing and monetisation until public-release planning.
 - A connected account does not imply permission to perform every possible action.
