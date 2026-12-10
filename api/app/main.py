@@ -39,7 +39,9 @@ class CouncilRequest(BaseModel):
     # roundtable and synthesis remain accepted for backwards compatibility.
     mode: str = Field(default="open_council", pattern="^(debate|open_council|research|expert|decision|autonomous|trading_council|roundtable|synthesis)$")
     rounds: int = Field(default=1, ge=1, le=5)
-    max_tokens_per_model: int = Field(default=420, ge=64, le=1200)
+    round_offset: int = Field(default=0, ge=0, le=4)
+    prior_context: list[dict[str, str]] = Field(default_factory=list, max_length=32)
+    max_tokens_per_model: int = Field(default=600, ge=64, le=1200)
 
 @app.get("/health")
 async def health():
@@ -56,6 +58,14 @@ async def capabilities(_: None = Depends(require_gateway)):
 
 @app.post("/api/v1/council")
 async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
+    if request.round_offset + request.rounds > 5:
+        raise HTTPException(status_code=422, detail="The Council supports a maximum of five rounds per session.")
+    safe_context = []
+    for item in request.prior_context:
+        role = item.get("role")
+        content = item.get("content", "")
+        if role in ("user", "assistant") and isinstance(content, str) and content.strip():
+            safe_context.append({"role": role, "content": content[:6000]})
     providers = configured_providers()[:5]
     if not providers:
         raise HTTPException(status_code=503, detail="No providers configured. Add COUNCIL_PROVIDERS and the referenced API keys.")
@@ -66,6 +76,8 @@ async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
             rounds=request.rounds,
             max_tokens=request.max_tokens_per_model,
             providers=providers,
+            prior_context=safe_context,
+            round_offset=request.round_offset,
         ):
             yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
     return StreamingResponse(events(), media_type="text/event-stream", headers={
