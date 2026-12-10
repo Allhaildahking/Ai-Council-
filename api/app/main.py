@@ -45,6 +45,9 @@ class CouncilRequest(BaseModel):
     user_providers: list[dict[str, str]] = Field(default_factory=list, max_length=4)
     active_provider_ids: list[str] | None = None
     provider_roles: dict[str, str] = Field(default_factory=dict)
+    user_providers: list[dict[str, str]] = Field(default_factory=list, max_length=4)
+    active_provider_ids: list[str] | None = None
+    provider_roles: dict[str, str] = Field(default_factory=dict)
 
 @app.get("/health")
 async def health():
