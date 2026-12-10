@@ -298,3 +298,15 @@ def test_complete_does_not_fallback_on_authentication_error(monkeypatch):
     except RuntimeError as exc:
         assert "401" in str(exc)
     assert requests == ["primary"]
+
+
+def test_configured_fallbacks_can_be_supplied_by_seat_id(monkeypatch):
+    monkeypatch.setenv(
+        "COUNCIL_PROVIDERS",
+        '[{"id":"gemini-seat","name":"Gemini","base_url":"https://provider.example/v1",'
+        '"api_key_env":"TEST_KEY","model":"primary"}]',
+    )
+    monkeypatch.setenv("COUNCIL_FALLBACKS", '{"gemini-seat":["backup-model"]}')
+    monkeypatch.setenv("TEST_KEY", "test-token")
+    configured = providers.configured_providers()
+    assert configured[0]["fallback_models"] == ["backup-model"]
