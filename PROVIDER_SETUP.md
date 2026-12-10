@@ -1,6 +1,6 @@
 # Connect AI models
 
-AI Council currently supports providers exposing an OpenAI-compatible `/chat/completions` endpoint. You can connect multiple providers and multiple models. The council calls each configured model in turn; every later model receives the earlier replies in the shared transcript.
+AI Council supports providers exposing an OpenAI-compatible `/chat/completions` endpoint. Configure multiple providers; each model is called in turn and receives the shared transcript, including earlier members' replies.
 
 ## 1. Add provider credentials
 
@@ -11,11 +11,11 @@ Set `COUNCIL_PROVIDERS` to a JSON array. Example:
 ```json
 [
   {
-    "id": "groq-llama",
-    "name": "Llama via Groq",
+    "id": "groq-oss",
+    "name": "GPT OSS 20B via Groq",
     "base_url": "https://api.groq.com/openai/v1",
     "api_key_env": "GROQ_API_KEY",
-    "model": "llama-3.3-70b-versatile"
+    "model": "openai/gpt-oss-20b"
   },
   {
     "id": "openrouter-muse-ember",
@@ -34,7 +34,7 @@ Set `COUNCIL_PROVIDERS` to a JSON array. Example:
 ]
 ```
 
-The example model IDs are illustrative; confirm current availability and free-tier eligibility in each provider's dashboard. Free access is quota-limited and may change. A provider key does not guarantee that every model is free.
+The example model IDs are illustrative; confirm current availability and free-tier eligibility in each provider's dashboard. Free access is quota-limited and may change. A provider key does not guarantee that every model is free. The council uses at most five configured providers.
 
 ## 2. Run the API
 
@@ -48,7 +48,17 @@ uvicorn app.main:app --reload --port 8000
 
 On Windows, activate with `.venv\\Scripts\\activate`.
 
+For local development, leave `REQUIRE_GATEWAY_SECRET=false` in the API environment. If you set a gateway secret locally, the web server must use the same value.
+
 ## 3. Run the web app
+
+In `web/.env.local`, set the API server URL:
+
+```bash
+API_URL=http://localhost:8000
+```
+
+Then run:
 
 ```bash
 cd web
@@ -56,20 +66,25 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. The API address can be overridden with `NEXT_PUBLIC_API_URL`.
+Open `http://localhost:3000`.
 
 ## Session behaviour
 
-- Roundtable, debate and synthesis modes.
-- 1–3 rounds; each round calls every configured model sequentially.
-- Later models receive the full conversation so far.
+- Debate, open council, research, expert, decision, autonomous and trading-council modes.
+- Up to five rounds; each round calls every configured model sequentially.
+- Later models receive the shared conversation so far.
 - One provider failure does not stop the remaining members.
+- Transient 429 and 5xx responses receive bounded retries.
 - Stop button aborts the active request.
 - No configured providers means the session endpoint returns HTTP 503; no fake output is generated.
+- Up to 30 completed or interrupted sessions are saved in the current browser.
 
 ## Security and cost
 
 - Keep provider keys on the API server only.
+- In the hosted deployment, set the same high-entropy `COUNCIL_GATEWAY_SECRET` on the API and web services, and set `REQUIRE_GATEWAY_SECRET=true` on the API. The web service sends the secret only from server-side routes.
+- Never put provider or gateway secrets in `NEXT_PUBLIC_*` variables.
 - Do not commit `.env` files.
-- Provider calls can incur charges depending on the account, model, and quota. Review provider pricing before enabling a model.
-- The prototype has strict round and per-response token caps, but does not yet provide durable session history, user accounts, or billing enforcement.
+- Provider calls can incur charges depending on the account, model and quota. Review provider pricing before enabling a model.
+- The prototype enforces a five-provider limit, a five-round limit and per-model request bounds. Exact provider spend is not available consistently, so billing enforcement and dollar-denominated estimates are not provided.
+- Session history is local to the browser. There is no user account, cloud sync or shared project workspace yet.
