@@ -28,7 +28,7 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 - Provider spend and exact token usage are not consistently exposed by every configured endpoint. The interface does not invent cost figures.
 - The moderator panel reports actual response and provider-failure counts. It does not claim consensus or fabricate a moderator model.
 - The autonomous mode is currently a bounded single council run, not an unrestricted agent loop.
-- Live model availability, free-tier access, quotas and rate limits depend on the external providers and can change.
+- Live model availability, provider access terms, quotas and rate limits depend on the external providers and can change.
 
 ## Run locally
 
