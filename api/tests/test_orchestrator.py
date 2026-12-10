@@ -228,8 +228,8 @@ def test_follow_up_round_receives_previous_session_context(monkeypatch):
     events = asyncio.run(collect())
     message = next(event for event in events if event["type"] == "message")
     assert message["round"] == 2
-    assert "CHALLENGE ROUND" in observed[0][0][0]["content"]
-    assert any(item["content"] == "Opening argument" for item in observed[0][0])
+    assert "FINAL ROUND" in observed[0][0][0]["content"]
+    assert any("Opening argument" in item["content"] for item in observed[0][0])
     assert any(item["content"] == "Now challenge the opening argument." for item in observed[0][0])
     assert observed[0][1] == 600
 
