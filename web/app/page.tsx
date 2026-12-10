@@ -113,7 +113,8 @@ export default function Home() {
   useEffect(()=>{
     if(!messages.some(m=>m.type==="session_finished"||m.type==="session_stopped"||m.type==="session_error")||!activePrompt.trim()) return;
     const id=currentSessionId||String(Date.now());
-    const cleanTitle=activePrompt.trim().replace(/\\s+/g," ").replace(/^[#>*\\s]+/,"");\n    const entry:SavedSession={id,title:cleanTitle.charAt(0).toUpperCase()+cleanTitle.slice(1,72),prompt:activePrompt.trim(),mode,updatedAt:new Date().toISOString(),messages};
+    const cleanTitle=activePrompt.trim().replace(/\s+/g," ").replace(/^[#>*\s]+/,"");
+    const entry:SavedSession={id,title:cleanTitle.charAt(0).toUpperCase()+cleanTitle.slice(1,72),prompt:activePrompt.trim(),mode,updatedAt:new Date().toISOString(),messages};
     setSessions(previous=>{const next=[entry,...previous.filter(item=>item.id!==id)].slice(0,30); try{localStorage.setItem("ai-council:sessions",JSON.stringify(next));}catch{} return next;});
     if(!currentSessionId) setCurrentSessionId(id);
   },[messages,activePrompt,mode,currentSessionId]);
