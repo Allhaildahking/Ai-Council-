@@ -288,3 +288,51 @@ button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px sol
  .jump-live{top:-38px;right:12px}
  .composer-label{padding-right:105px}
 }
+
+
+/* Interactive participant, history and session-limit controls */
+.history-search{width:100%;margin:9px 0 10px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:#131c2b;color:#e7eef8;font-size:11px;outline:none}
+.history-search:focus{border-color:rgba(122,164,215,.5)}
+.history-row{display:flex;align-items:center;gap:4px;min-width:0}
+.history-row .history-item{flex:1;min-width:0}
+.delete-session{width:28px;height:30px;flex:none;border:0;border-radius:7px;background:transparent;color:#73839a;display:grid;place-items:center;cursor:pointer}
+.delete-session:hover{background:#2a1b22;color:#f19aab}
+.participant-config{align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line-soft)}
+.participant-info{min-width:0;flex:1}
+.participant-info strong{display:block;font-size:11px;line-height:1.4}
+.participant-info small{display:block;color:#8190a5;font:9px 'IBM Plex Mono',monospace;margin-top:3px;overflow-wrap:anywhere}
+.participant-info select{margin-top:7px;width:100%;max-width:190px;padding:5px 7px;border:1px solid var(--line);border-radius:7px;background:#131c2b;color:#b9c8dc;font-size:9px}
+.switch{position:relative;display:inline-flex;flex:none;margin:4px 1px 0;cursor:pointer}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch span{width:31px;height:18px;border-radius:99px;background:#344154;transition:background .16s;position:relative}
+.switch span:after{content:"";position:absolute;left:3px;top:3px;width:12px;height:12px;border-radius:50%;background:#c4cfdd;transition:transform .16s}
+.switch input:checked+span{background:#176d58}
+.switch input:checked+span:after{transform:translateX(13px);background:#e4fff5}
+.switch input:focus-visible+span{outline:2px solid #83b7ec;outline-offset:2px}
+.add-model-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:13px;padding:10px 12px;border:1px solid rgba(87,177,145,.3);border-radius:10px;background:rgba(21,103,79,.15);color:#9de2c7;font-size:10px;font-weight:600;cursor:pointer}
+.add-model-btn:hover{background:rgba(21,103,79,.25)}
+.byok-drawer{margin-top:12px;padding:13px;border:1px solid var(--line);border-radius:12px;background:#111a28}
+.byok-head{display:flex;align-items:center;justify-content:space-between}
+.byok-head strong{font-size:12px;color:#edf3fb}
+.byok-head button{border:0;background:transparent;color:#91a1b7;cursor:pointer}
+.byok-drawer p,.byok-drawer>small{display:block;color:#8e9db2;font-size:9px;line-height:1.55;margin:8px 0 12px}
+.byok-drawer label{display:block;margin:10px 0;color:#aebbd0;font-size:9px}
+.byok-drawer input,.byok-drawer select{display:block;width:100%;margin-top:5px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#0b111b;color:#e6edf7;font-size:11px}
+.byok-actions{display:flex;justify-content:flex-end;gap:8px;margin:12px 0}
+.byok-actions button{padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#1a2638;color:#cbd7e8;font-size:10px;cursor:pointer}
+.byok-actions button:last-child{background:#17634f;border-color:#287d65;color:#e6fff5}
+.byok-actions button:disabled{opacity:.45;cursor:not-allowed}
+.metric-control{padding:11px 2px;border-bottom:1px solid var(--line-soft)}
+.metric-control label{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#aebbd0;font-size:10px}
+.metric-control label strong{color:#e0eaf7;font:10px 'IBM Plex Mono',monospace}
+.metric-control input[type=range]{width:100%;margin:11px 0 2px;accent-color:#4fb995}
+.history-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:12px}
+.history-tools button{padding:8px 7px;border:1px solid var(--line);border-radius:8px;background:#131c2b;color:#b8c7dc;font-size:9px;cursor:pointer}
+.history-tools .danger-link{grid-column:1/-1;color:#e6a4ad;border-color:rgba(191,89,105,.24);background:rgba(113,34,49,.12)}
+.mode-option.selected{border-left:2px solid #59c5a0;background:rgba(44,130,105,.12);padding-left:10px}
+@media(max-width:767px){
+ .participant-config{padding:12px 0}
+ .participant-info select{max-width:none}
+ .byok-drawer{padding:12px}
+ .history-tools{grid-template-columns:1fr 1fr}
+}
