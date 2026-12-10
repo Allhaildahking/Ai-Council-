@@ -1,24 +1,35 @@
 # AI Council
 
-AI Council is a multi-model group chat. Different models take turns responding to the same question, read earlier contributions, and challenge or build on one another.
+AI Council is a multi-model collaboration room. Real models take turns, receive the shared transcript, and can challenge or build on earlier contributions. Provider failures are isolated; the app never fabricates a participant or reply.
 
-## Current prototype
+## Stage One prototype
 
-- Next.js + TypeScript web client
-- FastAPI backend
-- Multiple OpenAI-compatible inference providers
-- Shared transcript passed from one model to the next
-- Roundtable, debate and synthesis modes
-- Streaming server-sent events
-- Per-session round and output-token limits
-- Provider failures are isolated; users can stop a session
-- No simulated model replies
+- Next.js + TypeScript web client and FastAPI backend.
+- OpenAI-compatible provider adapters, configured server-side.
+- Up to five real model providers in one council.
+- Shared transcript and sequential model turn-taking across up to five rounds.
+- Debate, open council, research, expert, decision, autonomous and trading-council prompt modes.
+- Server-sent event streaming and a user interrupt control.
+- Per-model output-token limits, round limits and bounded provider retry behaviour.
+- Provider failures are isolated; successful replies remain visible when another provider fails.
+- Device-local session history (up to 30 sessions) for returning to completed discussions.
+- Responsive dark workspace with participant, session-summary and usage-limit panels.
+- API tests and a separate frontend production-build workflow.
+
+## Important boundaries
+
+- Session history is stored in the current browser's local storage. It is not cloud-synced, shared between devices, or protected by user authentication.
+- No PostgreSQL/database-backed workspace, accounts, project memory, or OAuth integrations are included in this prototype.
+- Provider spend and exact token usage are not consistently exposed by every configured endpoint. The interface does not invent cost figures.
+- The moderator panel reports actual response and provider-failure counts. It does not claim consensus or fabricate a moderator model.
+- The autonomous mode is currently a bounded single council run, not an unrestricted agent loop.
+- Live model availability, free-tier access, quotas and rate limits depend on the external providers and can change.
 
 ## Run locally
 
-See [Connect AI models](PROVIDER_SETUP.md) for provider configuration and full instructions.
+See [Connect AI models](PROVIDER_SETUP.md) for provider configuration.
 
-Quick start:
+API:
 
 ```bash
 cd api
@@ -26,7 +37,7 @@ pip install -r requirements-dev.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-In another terminal:
+Web client, in another terminal:
 
 ```bash
 cd web
@@ -43,8 +54,8 @@ cd api
 pytest -q
 ```
 
-GitHub Actions runs the API test suite on pushes and pull requests to `main`.
+GitHub Actions runs the API test suite and the frontend production build on pushes and pull requests to `main`.
 
-## Important limitations
+## Deployment
 
-This is an early prototype, not a finished hosted product. It does not yet include durable chat history, user authentication, project workspaces, OAuth integrations, or a production deployment. Live model availability depends on the provider credentials and quotas configured by the operator. Free tiers can change.
+The hosted web client proxies API requests through its own server routes. Configure `API_URL` on the web service and provider credentials / `COUNCIL_PROVIDERS` on the API service. Never put provider secrets in browser-exposed `NEXT_PUBLIC_*` variables.
