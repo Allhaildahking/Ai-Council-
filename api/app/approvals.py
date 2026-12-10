@@ -12,6 +12,7 @@ from typing import Any
 
 APPROVAL_TTL_SECONDS = 15 * 60
 MAX_PARAMETER_BYTES = 16_384
+MAX_RECORDS = 500
 WRITE_ACTIONS = {
     "github.branch.create",
     "github.pull_request.create",
@@ -68,6 +69,14 @@ class ApprovalStore:
             "decision_at": None,
         }
         with self._lock:
+            for existing in self._records.values():
+                self._expire(existing)
+            expired = [key for key, value in self._records.items() if value["status"] == "expired"]
+            for key in expired:
+                self._records.pop(key, None)
+            while len(self._records) >= MAX_RECORDS:
+                oldest = next(iter(self._records))
+                self._records.pop(oldest, None)
             self._records[approval_id] = record
         return self._public(record, include_token=True)
 
