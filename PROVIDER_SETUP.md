@@ -43,7 +43,6 @@ Set `COUNCIL_PROVIDERS` to this JSON array. The Cloudflare URL uses the supporte
     "fallback_models": ["@cf/zai-org/glm-4.7-flash", "@cf/nvidia/nemotron-3-120b-a12b"]
   },
   {
-  {
     "id": "openrouter-muse-ember",
     "name": "Muse Ember 1.1 via OpenRouter",
     "base_url": "https://openrouter.ai/api/v1",
