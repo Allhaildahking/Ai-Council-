@@ -95,7 +95,7 @@ async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
             base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
         model = item.get("model", default_model).strip()[:160]
         providers.append({
-            "id": f"byok-{vendor}-{index}",
+            "id": item.get("id", f"byok-{vendor}-{index}") if item.get("id", f"byok-{vendor}-{index}").startswith(f"byok-{vendor}-") and len(item.get("id", "")) <= 96 else f"byok-{vendor}-{index}",
             "name": default_name,
             "base_url": base_url,
             "api_key": api_key,
