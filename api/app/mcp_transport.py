@@ -132,6 +132,8 @@ def handle_mcp_request(
         arguments = params.get("arguments", {})
         if not isinstance(name, str) or name_header != name:
             return _error(request_id, -32020, "HeaderMismatch", {"header": "Mcp-Name"}), 400
+        if name not in {"council.providers.list", "council.integrations.list"}:
+            return _error(request_id, -32602, f"Unknown tool: {name}"), 200
         if not isinstance(arguments, dict) or arguments:
             return _success(request_id, {
                 "resultType": "complete",
@@ -164,6 +166,5 @@ def handle_mcp_request(
                 "enabled_count": sum(1 for item in safe_integrations if item["enabled"]),
             }), 200
 
-        return _error(request_id, -32602, f"Unknown tool: {name}"), 200
 
     return _error(request_id, -32601, "Method not found"), 404
