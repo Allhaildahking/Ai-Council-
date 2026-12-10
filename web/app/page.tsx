@@ -10,7 +10,7 @@ type SavedSession = { id: string; title: string; prompt: string; mode: string; u
 const MODES = [
   ["debate", "Debate", "Challenge claims and expose weak assumptions."],
   ["open_council", "Open Council", "Independent views, then constructive replies."],
-  ["research", "Research", "Evidence, uncertainty and verification."],
+  ["research", "Research", "Evidence-first analysis; no live web search."],
   ["expert", "Expert", "Specialist analysis and technical trade-offs."],
   ["decision", "Decision", "Compare options and recommend a path."],
   ["autonomous", "Autonomous", "Structure the problem and propose next steps."],
@@ -108,12 +108,12 @@ export default function Home() {
       if(!response.body) throw new Error("The server did not open a response stream.");
       const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
       while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split("\n\n");buffer=frames.pop()||"";for(const frame of frames){const line=frame.split("\n").find(x=>x.startsWith("data: "));if(line){const event=JSON.parse(line.slice(6)) as CouncilMessage;setMessages(current=>[...current,event]);}}}
-    } catch(e) { if(e instanceof Error&&e.name==="AbortError") setMessages(current=>[...current,{type:"session_stopped"}]); else setError(e instanceof Error?e.message:"Unable to reach the Council API."); }
+    } catch(e) { if(e instanceof Error&&e.name==="AbortError"){if(abortRef.current===controller) setMessages(current=>[...current,{type:"session_stopped"}]);} else setError(e instanceof Error?e.message:"Unable to reach the Council API."); }
     finally {setBusy(false);abortRef.current=null;}
   }
   function stopCouncil(){abortRef.current?.abort();}
-  function newSession(){if(busy)stopCouncil();setMessages([]);setPrompt("");setError("");setCurrentSessionId(null);setMobileTab("chat");}
-  function openSession(session:SavedSession){if(busy)stopCouncil();setCurrentSessionId(session.id);setPrompt(session.prompt||session.title);setMode(session.mode);setMessages(session.messages);setError("");setMobileTab("chat");}
+  function newSession(){if(busy){abortRef.current?.abort();abortRef.current=null;}setMessages([]);setPrompt("");setError("");setCurrentSessionId(null);setMobileTab("chat");}
+  function openSession(session:SavedSession){if(busy){abortRef.current?.abort();abortRef.current=null;}setCurrentSessionId(session.id);setPrompt(session.prompt||session.title);setMode(session.mode);setMessages(session.messages);setError("");setMobileTab("chat");}
 
   const feed=<div className="feed" ref={feedRef}>
     {messages.length===0&&<div className="empty"><div className="empty-mark"><Scale size={30}/></div><h2>{busy?"Calling the council…":"Put an idea before the council."}</h2><p>{busy?"Waiting for the first model response.":`${providers.length} configured providers. Real responses only; no simulated participants.`}</p></div>}
@@ -126,24 +126,24 @@ export default function Home() {
     {error&&<div className="provider-error">{error}</div>}
   </div>;
 
-  const participants=<section className="side-section"><div className="section-title"><span className="section-label"><Users size={12}/> PARTICIPANTS</span><span>{providers.length}</span></div>{providers.map(p=><div className="participant" key={p.id}><span className="avatar">{p.name.slice(0,1)}</span><div><strong>{p.name}</strong><small>{p.model}</small></div><span className="configured-tag">READY</span></div>)}</section>;
+  const participants=<section className="side-section"><div className="section-title"><span className="section-label"><Users size={12}/> PARTICIPANTS</span><span>{providers.length}</span></div>{providers.map(p=><div className="participant" key={p.id}><span className="avatar">{p.name.slice(0,1)}</span><div><strong>{p.name}</strong><small>{p.model}</small></div><span className="configured-tag">CONFIGURED</span></div>)}</section>;
   const responseCount=messages.filter(m=>m.type==="message").length;
   const unavailableCount=messages.filter(m=>m.type==="provider_error").length;
   const report=<section className="side-section"><div className="section-title"><span className="section-label"><Activity size={12}/> SESSION SUMMARY</span></div><div className="insight"><strong>{completed?"Round complete":busy?"Discussion in progress":"Awaiting discussion"}</strong><p>{completed?`${responseCount} model response${responseCount===1?"":"s"} received; ${unavailableCount} provider${unavailableCount===1?"":"s"} unavailable. No consensus is assumed.`:busy?`${responseCount} response${responseCount===1?"":"s"} received so far.`:"Start a council session to see its outcome."}</p></div></section>;
   const limits=<section className="side-section"><div className="section-title"><span className="section-label"><ShieldCheck size={12}/> SESSION LIMITS</span></div><div className="metric"><span>Round cap</span><b>{rounds}</b></div><div className="metric"><span>Providers</span><b>{providers.length}/5</b></div><div className="metric"><span>Response cap</span><b>420 tokens/model</b></div><div className="metric"><span>Provider spend</span><b>Not exposed</b></div><div className="metric"><span>Saved history</span><b>Device only</b></div></section>;
 
   return <main className="app-shell">
-    <header className="global-header"><button className="mobile-menu" onClick={()=>setMobileTab("sessions")} aria-label="Open sessions"><Menu size={17}/></button><div className="brand-mark"><Scale size={17}/></div><div className="brand-copy"><strong>AI COUNCIL</strong><small>MULTI-MODEL COLLABORATIVE INTELLIGENCE</small></div><div className="header-spacer"/><div className={apiReady?"connection connected":"connection"}><i/> {apiReady?"PROVIDERS CONNECTED":"API OFFLINE"}</div><div className="budget-pill">FREE-FIRST <span>·</span> USAGE VARIES</div></header>
+    <header className="global-header"><button className="mobile-menu" onClick={()=>setMobileTab("sessions")} aria-label="Open sessions"><Menu size={17}/></button><div className="brand-mark"><Scale size={17}/></div><div className="brand-copy"><strong>AI COUNCIL</strong><small>MULTI-MODEL COLLABORATIVE INTELLIGENCE</small></div><div className="header-spacer"/><div className={apiReady?"connection connected":"connection"}><i/> {apiReady?"PROVIDERS CONFIGURED":"API OFFLINE"}</div><div className="budget-pill">FREE-FIRST <span>·</span> USAGE VARIES</div></header>
     <div className="workspace-grid">
       <aside className="left-rail">
         <button className="new-session" onClick={newSession}><Plus size={14}/> New Council Session</button>
         <div className="rail-label">RECENT SESSIONS <span className="history-local">ON THIS DEVICE</span></div><div className={messages.length?"session-item active":"session-item"}><i/> <span>{prompt.trim()?prompt.trim().slice(0,28):"New council session"}</span><small>{started?"LIVE":completed?"DONE":"NEW"}</small></div>{sessions.map(session=><button key={session.id} className="history-item" onClick={()=>openSession(session)} title={session.title}><span>{session.title}</span><small>{new Date(session.updatedAt).toLocaleDateString()}</small></button>)}{sessions.length===0&&<p className="history-empty">Completed sessions will appear here. History is saved on this device.</p>}
         <div className="rail-label mode-label">DISCUSSION MODE</div><div className="mode-list">{MODES.map(m=><button key={m[0]} className={mode===m[0]?"mode-option selected":"mode-option"} onClick={()=>setMode(m[0])} disabled={busy}><span>{m[1]}</span><small>{m[2]}</small></button>)}</div>
-        <div className="provider-hub"><div className="rail-label">PROVIDER HUB</div><strong>{providers.length} connected</strong><p>Groq · OpenRouter</p><small>Configured endpoints only</small></div>
+        <div className="provider-hub"><div className="rail-label">PROVIDER HUB</div><strong>{providers.length} configured</strong><p>Groq · OpenRouter</p><small>Configured endpoints only</small></div>
       </aside>
       <section className="center-stage">
         <div className="session-bar"><div><span className="eyebrow">ACTIVE WORKSPACE</span><h1>{started?"Council session":"New council session"}</h1><p>{activeMode.toUpperCase()} MODE · {rounds} ROUND{rounds>1?"S":""} MAX</p></div><div className="session-actions">{busy?<button className="btn-danger" onClick={stopCouncil}><Pause size={13}/> Pause council</button>:<button className="btn-quiet" onClick={newSession}><Plus size={13}/> New session</button>}</div></div>
-        <div className="participant-strip">{providers.map(p=><div className="mini-participant" key={p.id}><span className="avatar">{p.name.slice(0,1)}</span><span>{p.name.replace(" via OpenRouter","").replace(" via Groq","")}</span><i className="online-dot"/></div>)}</div>
+        <div className="participant-strip">{providers.map(p=><div className="mini-participant" key={p.id}><span className="avatar">{p.name.slice(0,1)}</span><span>{p.name.replace(" via OpenRouter","").replace(" via Groq","")}</span></div>)}</div>
         {feed}
         <div className="composer-dock"><div className="composer-label">MESSAGE THE COUNCIL <span>420-token target per model</span></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Ask a question, test an idea, or assign a problem…" rows={3} disabled={busy}/><div className="composer-controls"><div className="round-control"><label>Rounds <select value={rounds} onChange={e=>setRounds(Number(e.target.value))} disabled={busy}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label><span className="mode-current">{activeMode}</span></div>{busy?<button className="btn-danger" onClick={stopCouncil}><X size={13}/> Interrupt</button>:<button className="btn-primary" onClick={startCouncil} disabled={!prompt.trim()||providers.length===0}>Start council <ArrowUpRight size={14}/></button>}</div></div>
       </section>
