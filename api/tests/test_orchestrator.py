@@ -264,3 +264,44 @@ def test_provider_role_is_included_in_model_instructions(monkeypatch):
 
     asyncio.run(collect())
     assert "Your assigned council role is Code Auditor" in observed[0]
+
+
+def test_bracketed_model_role_echo_is_removed():
+    assert orchestrator._clean_visible_answer(
+        "[GPT OSS 20B via Groq – Moderator] The strongest point is the test coverage.",
+        "GPT OSS 20B via Groq",
+    ) == "The strongest point is the test coverage."
+
+
+def test_round_summary_uses_moderator_and_emits_five_bucket_instruction(monkeypatch):
+    calls = []
+
+    async def fake_complete(provider, messages, max_tokens):
+        calls.append((provider["name"], messages[0]["content"], max_tokens))
+        if "neutral Council moderator" in messages[0]["content"]:
+            return "Agreements\n- Shared goal\nDisagreements\n- Timeline\nEvidence\n- Test results\nUnresolved Questions\n- Cost\nNext Steps\n- Prototype"
+        return f"Reply from {provider['name']}"
+
+    monkeypatch.setattr(orchestrator, "complete", fake_complete)
+    providers = [
+        {"id": "one", "name": "Model One", "model": "one", "role": "Generalist"},
+        {"id": "two", "name": "Model Two", "model": "two", "role": "Moderator"},
+    ]
+
+    async def collect():
+        return [
+            event async for event in orchestrator.run_council(
+                prompt="Should we build this?",
+                mode="open_council",
+                rounds=1,
+                max_tokens=600,
+                providers=providers,
+            )
+        ]
+
+    events = asyncio.run(collect())
+    summary = next(event for event in events if event["type"] == "round_summary")
+    assert summary["model_id"] == "two"
+    assert summary["round"] == 1
+    assert "Agreements; Disagreements; Evidence; Unresolved Questions; Next Steps" in calls[-1][1]
+    assert calls[-1][2] == 600
