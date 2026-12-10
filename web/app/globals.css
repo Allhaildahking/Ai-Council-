@@ -336,3 +336,16 @@ button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px sol
  .byok-drawer{padding:12px}
  .history-tools{grid-template-columns:1fr 1fr}
 }
+
+/* Compact session header and composer metadata */
+.session-bar-compact .session-meta{display:none}
+.composer-label span{white-space:nowrap;float:right}
+.summary-markdown{font-size:10px;line-height:1.5;color:#c4d0e0}
+.summary-markdown h3{font-size:10px;margin:8px 0 3px;color:#dce8f7}
+.summary-markdown p{margin:3px 0 7px}
+.round-summary{background:rgba(20,34,52,.35);border:1px solid rgba(120,160,205,.12);border-radius:12px;padding:14px;margin:14px auto}
+@media(max-width:767px){
+ .composer-label{padding-right:0}
+ .composer-label span{font-size:8px;letter-spacing:0}
+ .summary-markdown{font-size:10px}
+}
