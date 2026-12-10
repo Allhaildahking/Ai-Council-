@@ -112,7 +112,11 @@ def _visible_text(content: Any) -> str:
 
 async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max_tokens: int) -> str:
     """Complete a council turn, trying seat-local fallback models only on availability failures."""
-    models = [str(provider.get("model", "")).strip()]
+    original_model = str(provider.get("model", "")).strip()
+    # Once a seat succeeds on a fallback, pin that exact route for subsequent
+    # rounds in this run. Do not retry the known-bad primary on every turn.
+    pinned_model = str(provider.get("served_model", "")).strip()
+    models = [pinned_model or original_model]
     models.extend(
         model for model in provider.get("fallback_models", [])
         if isinstance(model, str) and model.strip() and model.strip() not in models
@@ -235,7 +239,7 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
                 raise last_error
 
         provider["served_model"] = model
-        provider["used_fallback"] = model_index > 0
+        provider["used_fallback"] = model != original_model
         return content
 
     raise last_error or RuntimeError("All configured provider models failed")
