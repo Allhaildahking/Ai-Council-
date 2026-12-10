@@ -14,6 +14,14 @@ function consumeCouncilSlot(): number | null {
 }
 
 export async function POST(request: NextRequest) {
+  const contentType = request.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().startsWith("application/json")) {
+    return Response.json({ detail: "Council requests must use application/json." }, { status: 415 });
+  }
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (contentLength > 64 * 1024) {
+    return Response.json({ detail: "Council request body is too large." }, { status: 413 });
+  }
   const retryAfter = consumeCouncilSlot();
   if (retryAfter !== null) {
     return Response.json(
@@ -23,6 +31,10 @@ export async function POST(request: NextRequest) {
   }
   const base = (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "https://ai-council-api-rqsy.onrender.com").replace(/\/+$/, "");
   try {
+    const body = await request.arrayBuffer();
+    if (body.byteLength > 64 * 1024) {
+      return Response.json({ detail: "Council request body is too large." }, { status: 413 });
+    }
     const upstream = await fetch(`${base}/api/v1/council`, {
       method: "POST",
       headers: {
@@ -30,7 +42,7 @@ export async function POST(request: NextRequest) {
         "accept": request.headers.get("accept") || "text/event-stream",
         ...(process.env.COUNCIL_GATEWAY_SECRET ? { "x-council-gateway-key": process.env.COUNCIL_GATEWAY_SECRET } : {}),
       },
-      body: await request.arrayBuffer(),
+      body,
       cache: "no-store",
       signal: request.signal,
     });
