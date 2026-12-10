@@ -80,6 +80,10 @@ def configured_providers() -> list[dict[str, Any]]:
                 "base_url": base_url,
                 "api_key": key,
                 "model": model,
+                "fallback_models": [
+                    value.strip() for value in item.get("fallback_models", [])
+                    if isinstance(value, str) and value.strip() and value.strip() != model
+                ] if isinstance(item.get("fallback_models", []), list) else [],
             })
     return ready
 
@@ -176,6 +180,7 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
                     raise RuntimeError(f"Provider HTTP {response.status_code}; provider unavailable")
                 return response
 
+            last_error = None
             try:
                 response = await send(payload)
                 data = response.json()
