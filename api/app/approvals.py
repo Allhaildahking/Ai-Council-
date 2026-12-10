@@ -13,6 +13,17 @@ from typing import Any
 APPROVAL_TTL_SECONDS = 15 * 60
 MAX_PARAMETER_BYTES = 16_384
 MAX_RECORDS = 500
+ACTION_TOOL_IDS = {
+    "github.branch.create": "github.branch.create",
+    "github.pull_request.create": "github.pull_request.create",
+    "github.pull_request.merge": "github.pull_request.merge",
+    "youtube.video.upload": "youtube.video.upload",
+    "youtube.video.publish": "youtube.video.publish",
+    "youtube.thumbnail.set": "youtube.thumbnail.set",
+    "youtube.playlist.add": "youtube.playlist.add",
+    "deployment.production": "deployment.production",
+    "trading.order.submit": "trading.order.submit",
+}
 WRITE_ACTIONS = {
     "github.branch.create",
     "github.pull_request.create",
@@ -47,6 +58,8 @@ class ApprovalStore:
     ) -> dict[str, Any]:
         if action not in WRITE_ACTIONS:
             raise ApprovalError("This action is not in the approval allowlist.")
+        if ACTION_TOOL_IDS.get(action) != tool_id:
+            raise ApprovalError("The tool ID does not match the requested action.")
         if not tool_id.strip() or not target.strip():
             raise ApprovalError("A tool ID and exact action target are required.")
         if len(str(parameters).encode("utf-8")) > MAX_PARAMETER_BYTES:
