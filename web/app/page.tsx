@@ -77,7 +77,8 @@ export default function Home() {
   const feedRef=useRef<HTMLDivElement|null>(null);
   const activeMode=MODES.find(x=>x[0]===mode)?.[1] || "Open Council";
   const started=messages.some(m=>m.type==="session_started");
-  const completed=messages.some(m=>m.type==="session_finished");\n  const stopped=messages.some(m=>m.type==="session_stopped");
+  const completed=messages.some(m=>m.type==="session_finished");
+  const stopped=messages.some(m=>m.type==="session_stopped");
 
   useEffect(()=>{
     try { const saved=localStorage.getItem("ai-council:sessions"); if(saved){ const parsed=JSON.parse(saved); if(Array.isArray(parsed)) setSessions(parsed.filter(item=>item&&typeof item.id==="string"&&typeof item.title==="string"&&Array.isArray(item.messages)).slice(0,30)); } } catch { try { localStorage.removeItem("ai-council:sessions"); } catch {} }
