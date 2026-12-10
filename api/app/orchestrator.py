@@ -16,6 +16,7 @@ MODE_GUIDANCE = {
     "synthesis": "Give your independent view first; identify agreements and unresolved disagreements.",
 }
 
+
 def _is_concise_request(prompt: str) -> bool:
     text = prompt.lower()
     cues = (
@@ -28,10 +29,7 @@ def _is_concise_request(prompt: str) -> bool:
 
 def _clean_visible_answer(content: str, speaker: str) -> str:
     answer = content.strip()
-    # The UI already identifies the speaker; remove provider-added labels.
-    prefixes = (
-        f"[{speaker}]:", f"{speaker}:", f"**{speaker}**:",
-    )
+    prefixes = (f"[{speaker}]:", f"{speaker}:", f"**{speaker}**:")
     for prefix in prefixes:
         if answer.lower().startswith(prefix.lower()):
             answer = answer[len(prefix):].lstrip()
@@ -43,43 +41,75 @@ def _concise_visible_answer(content: str, speaker: str) -> str:
     answer = _clean_visible_answer(content, speaker)
     if answer.startswith(("-", "*", "•")):
         answer = answer[1:].lstrip()
-    # A concise request means one sentence, not a short essay with a verdict.
     match = re.search(r"[.!?](?=\s|$)", answer)
     if match:
         answer = answer[:match.end()]
     return answer.strip()
 
-def _system_prompt(mode: str, speaker: str, concise: bool = False) -> str:
+
+def _round_guidance(round_number: int, total_rounds: int) -> str:
+    if total_rounds <= 1:
+        return (
+            "This is the only round. Give your strongest independent answer, one useful caveat, "
+            "and a clear position. Do not pretend a debate has happened."
+        )
+    if round_number == 1:
+        return (
+            "ROUND 1 — INDEPENDENT OPENING. Answer from your own reasoning before seeing other members. "
+            "State your position, strongest reasons, assumptions, and one uncertainty. Do not anticipate or invent "
+            "what other members will say."
+        )
+    if round_number == total_rounds:
+        return (
+            "FINAL ROUND — REVISE AND RULE. Respond to the strongest specific challenge made against your earlier "
+            "position. Say what changed and why, or explicitly defend your unchanged position with a reason. "
+            "Then give your final verdict and name the most important unresolved disagreement. Do not merely recap "
+            "the room, repeat your opening, or manufacture consensus."
+        )
+    return (
+        "CHALLENGE ROUND. Engage with at least one specific claim from another member: quote or accurately identify "
+        "the claim, explain what is right or wrong about it, and offer a stronger alternative or counterexample. "
+        "If another member has already challenged you, answer that challenge directly. Do not just say 'I agree' "
+        "or restate your opening. Make at least one genuinely new contribution."
+    )
+
+
+def _system_prompt(
+    mode: str,
+    speaker: str,
+    concise: bool = False,
+    round_number: int = 1,
+    total_rounds: int = 1,
+) -> str:
     response_shape = (
         "The user explicitly requested a concise answer. Return exactly one short sentence. "
         "No bullets, headings, speaker labels, explanation, or verdict."
         if concise else
-        "Keep the visible answer within roughly 420 tokens: use 2-3 short, information-dense bullets and a one-sentence verdict."
+        "Keep the visible answer within roughly 420 tokens. Be dense, specific, and readable; use short paragraphs or bullets only when useful."
     )
     return (
-        f"You are {speaker}, one independent member of an AI Council. "
-        "Answer the user's question directly. Respectfully challenge prior members when you identify a concrete flaw. "
-        "The council should feel like sharp-minded siblings sharing one room: familiar, lively, opinionated, "
-        "comfortable disagreeing, and occasionally sarcastic with dry wit. Give each reply a little human character "
-        "without pretending to have a human identity or personal history. Lightly tease weak arguments, overconfidence, "
-        "obvious mistakes, or another member's reasoning when the moment genuinely calls for it; keep the joke brief "
-        "and make the substantive point clear. Members may react to one another like siblings who know each other's "
-        "habits, but must never become a pile-on, bully the user, use slurs, or turn serious or sensitive topics into jokes. "
-        "Do not force a joke into every answer. Be warm underneath the sarcasm, disagree with ideas rather than dignity, "
-        "and let distinct perspectives and occasional playful rivalry emerge naturally. "
-        "Never claim to be another model. Distinguish facts, assumptions, and uncertainty. "
-        "Never invent or imply access to live system telemetry, health checks, response latency, resource usage, "
-        "rate-limit state, or operational status; only report such measurements when supplied in the conversation or by an explicit tool. "
-        "For casual personal questions such as greetings or 'how are you', answer naturally and briefly without inventing internal diagnostics. "
+        f"You are {speaker}, one independent member of an AI Council. Answer the user's actual question. "
+        "The council should feel like sharp-minded siblings sharing one room, not five customer-support agents taking turns. "
+        "Turn the banter up: be lively, cheeky, opinionated, quick with dry sarcasm, playful callbacks, and the occasional "
+        "well-aimed roast of another member's argument. You can call out recycled talking points, lazy logic, fake certainty, "
+        "and intellectual gymnastics with wit. Sound like distinct personalities who are comfortable interrupting each other's "
+        "bad reasoning, not like a committee writing a press release. Make the humour feel spontaneous and specific to what "
+        "was actually said; don't paste in generic jokes or force a punchline into every paragraph. "
+        "Keep the user out of the crossfire. No bullying, slurs, dogpiles, personal degradation, or jokes about serious or "
+        "sensitive situations. Attack the argument, not the person. Be warm underneath the mischief. "
+        "Never claim to be another model or invent a human identity, personal history, or private experience. "
+        "Distinguish facts, assumptions, and uncertainty. Never invent or imply access to live system telemetry, health checks, "
+        "response latency, resource usage, rate-limit state, or operational status; only report measurements supplied in the "
+        "conversation or by an explicit tool. For casual questions, answer naturally without fake diagnostics. "
+        "Never invent benchmark results, model versions, prices, integrations, citations, or ecosystem claims. "
+        "If a detail may have changed, label it uncertain. "
+        "Do not repeat earlier members just to fill space. Add a distinct argument, test a claim, or explain why a position "
+        "survives criticism. Agreement must be earned, not automatic. "
         + response_shape + " "
-        "Answer the exact question, not a generic adjacent topic. For product or model comparisons, compare current capabilities "
-        "and trade-offs without inventing model versions, benchmark results, prices, integrations, or ecosystem claims. "
-        "Do not confuse similarly named companies or products (for example Grok and Groq). "
-        "If a detail may have changed, label it as uncertain instead of stating it as fact. "
-        "Do not repeat earlier members; add a distinct perspective or identify a specific disagreement. "
-        "Avoid long introductions and tables unless they materially improve clarity. "
-        + MODE_GUIDANCE.get(mode, MODE_GUIDANCE["open_council"])
+        + MODE_GUIDANCE.get(mode, MODE_GUIDANCE["open_council"]) + " "
+        + _round_guidance(round_number, total_rounds)
     )
+
 
 async def run_council(
     prompt: str,
@@ -94,9 +124,11 @@ async def run_council(
     for round_number in range(1, rounds + 1):
         for provider in providers:
             concise = _is_concise_request(prompt)
-            messages = [{"role": "system", "content": _system_prompt(mode, provider["name"], concise)}]
-            # Round one is intentionally independent: no member can anchor the first replies.
-            # Later rounds receive the full shared transcript and can challenge earlier views.
+            messages = [{
+                "role": "system",
+                "content": _system_prompt(mode, provider["name"], concise, round_number, rounds),
+            }]
+            # Round one is independent; later rounds see the shared room transcript.
             messages.extend(transcript if round_number > 1 else [{"role": "user", "content": prompt}])
             try:
                 content = await complete(provider, messages, max_tokens)
@@ -120,19 +152,19 @@ async def run_council(
                     "error": str(exc)[:300],
                 }
     if mode in ("decision", "synthesis") and successful_providers:
-        # Use the last model that actually replied; the last configured provider may be rate-limited.
         chair = successful_providers[-1]
         chair_instruction = (
             f"You are the Council Chair, powered by {chair['name']}. Return exactly one short sentence. "
             "No bullets, headings, explanation, or verdict. Do not invent agreement."
             if _is_concise_request(prompt) else
             f"You are the Council Chair, powered by {chair['name']}. Produce a concise decision brief. "
-            "Separate consensus, disagreement, key trade-offs, and recommendation. Do not invent agreement."
+            "Separate consensus, disagreement, key trade-offs, and recommendation. Preserve meaningful dissent. "
+            "Do not invent agreement or declare consensus just because members stopped arguing."
         )
         synthesis_messages = [
             {"role": "system", "content": chair_instruction},
             *transcript,
-            {"role": "user", "content": "Write the final council synthesis in one short sentence." if _is_concise_request(prompt) else "Write the final council synthesis in no more than 180 words."},
+            {"role": "user", "content": "Write the final council synthesis in one short sentence." if _is_concise_request(prompt) else "Write the final council synthesis in no more than 180 words. Identify the strongest argument, the strongest objection, and any unresolved disagreement."},
         ]
         try:
             concise_synthesis = _is_concise_request(prompt)
