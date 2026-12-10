@@ -1,12 +1,23 @@
 # Connect AI models
 
-AI Council supports providers exposing an OpenAI-compatible `/chat/completions` endpoint. Configure multiple providers. First-round replies are independent; from round two onward, each model receives the shared transcript, including earlier members' replies.
+AI Council accepts providers exposing an OpenAI-compatible `/chat/completions` endpoint. The current hosted lineup is designed to use independent inference services rather than routing most seats through one gateway.
 
-## 1. Add provider credentials
+## 1. Configure credentials
 
-Copy `api/.env.example` to `api/.env` and add your own keys. Keep this file private and out of Git.
+Add provider credentials to the API service environment. Never commit keys or paste them into source control.
 
-Set `COUNCIL_PROVIDERS` to a JSON array. Example:
+| Environment variable | Provider |
+|---|---|
+| `GROQ_API_KEY` | Groq |
+| `GEMINI_API_KEY` | Google AI Studio |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare Workers AI |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier |
+| `SAMBANOVA_API_KEY` | SambaNova Cloud |
+| `OPENROUTER_API_KEY` | OpenRouter (optional fifth-seat fallback) |
+
+## 2. Configure the five seats
+
+Set `COUNCIL_PROVIDERS` to this JSON array. The Cloudflare URL uses the supported `${CLOUDFLARE_ACCOUNT_ID}` environment placeholder; the API expands it at startup.
 
 ```json
 [
@@ -18,25 +29,41 @@ Set `COUNCIL_PROVIDERS` to a JSON array. Example:
     "model": "openai/gpt-oss-20b"
   },
   {
+    "id": "gemini-flash-lite",
+    "name": "Gemini 3.5 Flash-Lite",
+    "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+    "api_key_env": "GEMINI_API_KEY",
+    "model": "gemini-3.5-flash-lite"
+  },
+  {
+    "id": "cloudflare-llama",
+    "name": "Llama 3.1 8B via Cloudflare",
+    "base_url": "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1",
+    "api_key_env": "CLOUDFLARE_API_TOKEN",
+    "model": "@cf/meta/llama-3.1-8b-instruct"
+  },
+  {
+    "id": "sambanova-glm",
+    "name": "GLM-5.3 via SambaNova",
+    "base_url": "https://api.sambanova.ai/v1",
+    "api_key_env": "SAMBANOVA_API_KEY",
+    "model": "GLM-5.3"
+  },
+  {
     "id": "openrouter-muse-ember",
     "name": "Muse Ember 1.1 via OpenRouter",
     "base_url": "https://openrouter.ai/api/v1",
     "api_key_env": "OPENROUTER_API_KEY",
     "model": "meta/muse-ember-1.1:free"
-  },
-  {
-    "id": "openrouter-flint",
-    "name": "Flint 1.1 via OpenRouter",
-    "base_url": "https://openrouter.ai/api/v1",
-    "api_key_env": "OPENROUTER_API_KEY",
-    "model": "recursive/flint-v1.1:free"
   }
 ]
 ```
 
-The example model IDs are illustrative; confirm current availability and free-tier eligibility in each provider's dashboard. Free access is quota-limited and may change. A provider key does not guarantee that every model is free. The council uses at most five configured providers. If a legacy Gemma entry is still present in `COUNCIL_PROVIDERS`, the API exposes that seat as **OpenRouter Free Router** (`openrouter/free`), which dynamically selects an eligible free chat model rather than claiming a fixed model identity.
+Gemini's older 2.5 Flash model ID is no longer the preferred current choice; this configuration uses Flash-Lite. Verify model availability and quotas in each provider dashboard. Free access is rate-limited and can change. A configured seat is not considered healthy until a live request succeeds.
 
-## 2. Run the API
+Cloudflare Workers AI's OpenAI-compatible endpoint is `https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1`. The API token must have Workers AI permissions. The separate AI Gateway `/ai/run` example is a different request format and is not used by this adapter.
+
+## 3. Run the API locally
 
 ```bash
 cd api
@@ -50,11 +77,11 @@ On Windows, activate with `.venv\\Scripts\\activate`.
 
 For local development, leave `REQUIRE_GATEWAY_SECRET=false` in the API environment. If you set a gateway secret locally, the web server must use the same value.
 
-## 3. Run the web app
+## 4. Run the web app
 
-In `web/.env.local`, set the API server URL:
+In `web/.env.local`, set:
 
-```bash
+```env
 API_URL=http://localhost:8000
 ```
 
@@ -79,12 +106,11 @@ Open `http://localhost:3000`.
 - No configured providers means the session endpoint returns HTTP 503; no fake output is generated.
 - Up to 30 completed or interrupted sessions are saved in the current browser.
 
-## Security and cost
+## Security, quotas and limitations
 
 - Keep provider keys on the API server only.
-- In the hosted deployment, set the same high-entropy `COUNCIL_GATEWAY_SECRET` on the API and web services, and set `REQUIRE_GATEWAY_SECRET=true` on the API. The web service sends the secret only from server-side routes.
 - Never put provider or gateway secrets in `NEXT_PUBLIC_*` variables.
 - Do not commit `.env` files.
-- Provider calls can incur charges depending on the account, model and quota. Review provider pricing before enabling a model.
+- Free-tier limits vary by provider, model, account and region; review dashboards before use.
 - The prototype enforces a five-provider limit, a five-round limit and per-model request bounds. Exact provider spend is not available consistently, so billing enforcement and dollar-denominated estimates are not provided.
 - Session history is local to the browser. There is no user account, cloud sync or shared project workspace yet.
