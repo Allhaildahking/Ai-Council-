@@ -30,4 +30,4 @@ Research and trading modes currently shape model instructions only; they do not 
 
 ## Stage Two entry criteria
 
-Before adding project memory, multi-user workspaces or external integrations, add user authentication, database-backed session ownership, server-side rate limiting, provider usage/cost accounting where available, and explicit permission/approval controls for connected tools.
+Before adding project memory, multi-user workspaces or external integrations, add user authentication, database-backed session ownership, durable distributed rate limiting, provider usage/cost accounting where available, and explicit permission/approval controls for connected tools.
