@@ -29,7 +29,7 @@ def test_each_model_receives_previous_council_replies(monkeypatch):
 
     events = asyncio.run(collect())
     assert [event["type"] for event in events] == [
-        "session_started", "message", "message", "message", "message", "session_finished"
+        "session_started", "message", "message", "round_summary", "message", "message", "round_summary", "session_finished"
     ]
     assert observed[0][0] == "Model One"
     assert observed[1][0] == "Model Two"
@@ -193,9 +193,10 @@ def test_each_round_receives_its_own_phase_prompt(monkeypatch):
 
     events = asyncio.run(collect())
     assert [event["round"] for event in events if event["type"] == "message"] == [1, 2, 3]
-    assert "INDEPENDENT OPENING" in prompts[0]
-    assert "CHALLENGE ROUND" in prompts[1]
-    assert "FINAL ROUND" in prompts[2]
+    model_prompts = [prompt for prompt in prompts if "INDEPENDENT OPENING" in prompt or "CHALLENGE ROUND" in prompt or "FINAL ROUND" in prompt]
+    assert "INDEPENDENT OPENING" in model_prompts[0]
+    assert "CHALLENGE ROUND" in model_prompts[1]
+    assert "FINAL ROUND" in model_prompts[2]
 
 
 def test_follow_up_round_receives_previous_session_context(monkeypatch):
