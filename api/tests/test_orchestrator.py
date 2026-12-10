@@ -90,7 +90,7 @@ def test_concise_answer_removes_prefix_and_extra_sentences():
 def test_normal_prompt_keeps_standard_response_format():
     assert not orchestrator._is_concise_request("Compare the advantages and risks of both options")
     prompt = orchestrator._system_prompt("decision", "Model One", concise=False)
-    assert "roughly 420 tokens" in prompt
+    assert "roughly 600 tokens" in prompt
 
 
 def test_concise_request_is_enforced_for_members_and_synthesis(monkeypatch):
@@ -196,3 +196,46 @@ def test_each_round_receives_its_own_phase_prompt(monkeypatch):
     assert "INDEPENDENT OPENING" in prompts[0]
     assert "CHALLENGE ROUND" in prompts[1]
     assert "FINAL ROUND" in prompts[2]
+
+
+def test_follow_up_round_receives_previous_session_context(monkeypatch):
+    observed = []
+
+    async def fake_complete(provider, messages, max_tokens):
+        observed.append((messages, max_tokens))
+        return "A complete second-round response."
+
+    monkeypatch.setattr(orchestrator, "complete", fake_complete)
+    providers = [{"id": "one", "name": "Model One", "model": "one"}]
+    prior_context = [
+        {"role": "user", "content": "Original question"},
+        {"role": "assistant", "content": "[Model One]: Opening argument"},
+    ]
+
+    async def collect():
+        return [
+            event async for event in orchestrator.run_council(
+                prompt="Now challenge the opening argument.",
+                mode="open_council",
+                rounds=1,
+                max_tokens=600,
+                providers=providers,
+                prior_context=prior_context,
+                round_offset=1,
+            )
+        ]
+
+    events = asyncio.run(collect())
+    message = next(event for event in events if event["type"] == "message")
+    assert message["round"] == 2
+    assert "CHALLENGE ROUND" in observed[0][0][0]["content"]
+    assert any(item["content"] == "Opening argument" for item in observed[0][0])
+    assert any(item["content"] == "Now challenge the opening argument." for item in observed[0][0])
+    assert observed[0][1] == 600
+
+
+def test_system_prompt_pins_each_provider_to_its_configured_identity():
+    prompt = orchestrator._system_prompt("open_council", "Llama 3.1 8B")
+    assert "Your only model identity is Llama 3.1 8B" in prompt
+    assert "do not roleplay as Zephyr" in prompt
+    assert "Always finish the final sentence cleanly" in prompt
