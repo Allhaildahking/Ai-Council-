@@ -138,6 +138,7 @@ async def run_council(
     successful_providers: list[dict[str, Any]] = []
     total_rounds = round_offset + rounds
     for round_number in range(round_offset + 1, total_rounds + 1):
+        round_successful: list[dict[str, Any]] = []
         for provider in providers:
             concise = _is_concise_request(prompt)
             messages = [{
@@ -152,6 +153,7 @@ async def run_council(
                 if concise:
                     content = _concise_visible_answer(content, provider["name"])
                 successful_providers.append(provider)
+                round_successful.append(provider)
                 transcript.append({"role": "assistant", "content": f"[{provider['name']}]: {content}"})
                 yield {
                     "type": "message",
@@ -169,45 +171,45 @@ async def run_council(
                     "model_name": provider["name"],
                     "error": str(exc)[:300],
                 }
-    # Produce a Moderator-backed five-bucket summary after each completed round.
-    # The summary is separate from model replies and never invents consensus or evidence.
-    if successful_providers:
-        moderator = next(
-            (p for p in successful_providers if p.get("role") == "Moderator"),
-            successful_providers[-1],
-        )
-        summary_messages = [
-            {
-                "role": "system",
-                "content": (
-                    f"You are the neutral Council moderator, powered by {moderator['name']}. "
-                    "Synthesize only what the transcript supports. Do not invent agreement, evidence, "
-                    "or completed actions. Return exactly these five headings in order: "
-                    "Agreements; Disagreements; Evidence; Unresolved Questions; Next Steps. "
-                    "Use 'None established yet' when a bucket has no supported content. "
-                    "Preserve minority views and keep the report concise."
-                ),
-            },
-            *transcript,
-            {"role": "user", "content": "Produce the five-bucket Council summary from the transcript above."},
-        ]
-        try:
-            summary_content = await complete(moderator, summary_messages, min(max_tokens, 700))
-            summary_content = _clean_visible_answer(summary_content, moderator["name"])
-            yield {
-                "type": "round_summary",
-                "round": total_rounds,
-                "model_id": moderator["id"],
-                "model_name": moderator["name"],
-                "content": summary_content,
-            }
-        except Exception as exc:
-            yield {
-                "type": "summary_error",
-                "model_id": moderator["id"],
-                "model_name": moderator["name"],
-                "error": f"Session summary unavailable: {str(exc)[:200]}",
-            }
+        # Summarize this completed round before the next round starts.
+        if round_successful:
+            moderator = next(
+                (p for p in round_successful if p.get("role") == "Moderator"),
+                round_successful[-1],
+            )
+            summary_messages = [
+                {
+                    "role": "system",
+                    "content": (
+                        f"You are the neutral Council moderator, powered by {moderator['name']}. "
+                        "Synthesize only what the transcript supports. Do not invent agreement, evidence, "
+                        "or completed actions. Return exactly these five headings in order: "
+                        "Agreements; Disagreements; Evidence; Unresolved Questions; Next Steps. "
+                        "Use 'None established yet' when a bucket has no supported content. "
+                        "Preserve minority views and keep the report concise."
+                    ),
+                },
+                *transcript,
+                {"role": "user", "content": "Produce the five-bucket Council summary for the completed round above."},
+            ]
+            try:
+                summary_content = await complete(moderator, summary_messages, min(max_tokens, 700))
+                summary_content = _clean_visible_answer(summary_content, moderator["name"])
+                yield {
+                    "type": "round_summary",
+                    "round": round_number,
+                    "model_id": moderator["id"],
+                    "model_name": moderator["name"],
+                    "content": summary_content,
+                }
+            except Exception as exc:
+                yield {
+                    "type": "summary_error",
+                    "round": round_number,
+                    "model_id": moderator["id"],
+                    "model_name": moderator["name"],
+                    "error": f"Session summary unavailable: {str(exc)[:200]}",
+                }
     elif mode in ("decision", "synthesis"):
         yield {
             "type": "provider_error",
