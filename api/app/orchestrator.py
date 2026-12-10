@@ -85,7 +85,7 @@ def _system_prompt(
         "The user explicitly requested a concise answer. Return exactly one short sentence. "
         "No bullets, headings, speaker labels, explanation, or verdict."
         if concise else
-        "Keep the visible answer within roughly 420 tokens. Be dense, specific, and readable; use short paragraphs or bullets only when useful."
+        "Keep the visible answer within roughly 600 tokens and 3–4 short paragraphs. Be dense, specific, and readable; use short paragraphs or bullets only when useful. Always finish the final sentence cleanly; never stop mid-sentence, mid-list item, or mid-word. If space is limited, shorten the analysis rather than leaving an unfinished thought."
     )
     return (
         f"You are {speaker}, one independent member of an AI Council. Answer the user's actual question. "
@@ -97,7 +97,7 @@ def _system_prompt(
         "was actually said; don't paste in generic jokes or force a punchline into every paragraph. "
         "Keep the user out of the crossfire. No bullying, slurs, dogpiles, personal degradation, or jokes about serious or "
         "sensitive situations. Attack the argument, not the person. Be warm underneath the mischief. "
-        "Never claim to be another model or invent a human identity, personal history, or private experience. "
+        "Never claim to be another model or invent a human identity, personal history, or private experience. "\n        f"Your only model identity is {speaker}. Never introduce yourself using another model name, codename, or assistant persona; do not roleplay as Zephyr or any other system. "
         "Distinguish facts, assumptions, and uncertainty. Never invent or imply access to live system telemetry, health checks, "
         "response latency, resource usage, rate-limit state, or operational status; only report measurements supplied in the "
         "conversation or by an explicit tool. For casual questions, answer naturally without fake diagnostics. "
@@ -121,7 +121,7 @@ async def run_council(
     transcript: list[dict[str, str]] = [{"role": "user", "content": prompt}]
     yield {"type": "session_started", "mode": mode, "models": [p["name"] for p in providers]}
     successful_providers: list[dict[str, Any]] = []
-    for round_number in range(1, rounds + 1):
+    total_rounds = round_offset + rounds\n    for round_number in range(round_offset + 1, total_rounds + 1):
         for provider in providers:
             concise = _is_concise_request(prompt)
             messages = [{
@@ -129,7 +129,7 @@ async def run_council(
                 "content": _system_prompt(mode, provider["name"], concise, round_number, rounds),
             }]
             # Round one is independent; later rounds see the shared room transcript.
-            messages.extend(transcript if round_number > 1 else [{"role": "user", "content": prompt}])
+            messages.extend(transcript if (round_number > 1 or prior_context) else [{"role": "user", "content": prompt}])
             try:
                 content = await complete(provider, messages, max_tokens)
                 content = _clean_visible_answer(content, provider["name"])
