@@ -54,14 +54,15 @@ def configured_providers() -> list[dict[str, Any]]:
         key = os.getenv(str(item.get("api_key_env", "")), "")
         base_url = str(item.get("base_url", "")).strip()
         # Expand only explicit ${NAME} placeholders from the API environment.
-        # This lets account-scoped providers keep account IDs out of source.
+        # Skip the provider if any required account setting is missing.
+        placeholders = re.findall(r"\$\{([A-Z][A-Z0-9_]*)\}", base_url)
+        if any(not os.getenv(name) for name in placeholders):
+            continue
         base_url = re.sub(
             r"\$\{([A-Z][A-Z0-9_]*)\}",
             lambda match: os.getenv(match.group(1), ""),
             base_url,
         ).rstrip("/")
-        if "${" in base_url or "}" in base_url:
-            continue
         model = str(item.get("model", "")).strip()
         name = str(item.get("name", item.get("id", f"Model {index + 1}")))
         # Gemma's free route was repeatedly rate-limited. Particle-1's free
