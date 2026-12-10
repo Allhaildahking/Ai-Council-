@@ -43,7 +43,7 @@ async def capabilities():
 
 @app.post("/api/v1/council")
 async def council(request: CouncilRequest):
-    providers = configured_providers()
+    providers = configured_providers()[:5]
     if not providers:
         raise HTTPException(status_code=503, detail="No providers configured. Add COUNCIL_PROVIDERS and the referenced API keys.")
     async def events():
