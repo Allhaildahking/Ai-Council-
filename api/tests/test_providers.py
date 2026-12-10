@@ -106,3 +106,84 @@ def test_gemma_provider_is_routed_to_openrouter_free_router(monkeypatch):
     assert configured[0]["model"] == "openrouter/free"
     assert configured[0]["name"] == "OpenRouter Free Router"
 
+
+
+
+def test_gpt_oss_uses_low_reasoning_effort_and_hides_reasoning(monkeypatch):
+    captured = {}
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return None
+
+        async def post(self, url, headers, json):
+            captured.update(json)
+            return httpx.Response(200, json={
+                "choices": [{"message": {"content": "A visible answer."}, "finish_reason": "stop"}]
+            })
+
+    monkeypatch.setattr(providers.httpx, "AsyncClient", lambda timeout: FakeClient())
+    result = asyncio.run(providers.complete(
+        {
+            "id": "gpt",
+            "name": "GPT OSS 20B",
+            "base_url": "https://api.groq.com/openai/v1",
+            "api_key": "test-key",
+            "model": "openai/gpt-oss-20b",
+        },
+        [{"role": "user", "content": "Test"}],
+        420,
+    ))
+
+    assert result == "A visible answer."
+    assert captured["reasoning_effort"] == "low"
+    assert captured["include_reasoning"] is False
+
+
+def test_reasoning_only_length_response_retries_with_larger_budget(monkeypatch):
+    payloads = []
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return None
+
+        async def post(self, url, headers, json):
+            payloads.append(dict(json))
+            if len(payloads) == 1:
+                return httpx.Response(200, json={
+                    "choices": [{
+                        "message": {"content": "", "reasoning": "internal"},
+                        "finish_reason": "length",
+                    }],
+                    "usage": {
+                        "completion_tokens": 420,
+                        "completion_tokens_details": {"reasoning_tokens": 420},
+                    },
+                })
+            return httpx.Response(200, json={
+                "choices": [{"message": {"content": "Recovered visible answer."}, "finish_reason": "stop"}]
+            })
+
+    monkeypatch.setattr(providers.httpx, "AsyncClient", lambda timeout: FakeClient())
+    result = asyncio.run(providers.complete(
+        {
+            "id": "router",
+            "name": "OpenRouter Free Router",
+            "base_url": "https://openrouter.ai/api/v1",
+            "api_key": "test-key",
+            "model": "openrouter/free",
+        },
+        [{"role": "user", "content": "Test"}],
+        420,
+    ))
+
+    assert result == "Recovered visible answer."
+    assert len(payloads) == 2
+    assert payloads[0]["max_tokens"] == 420
+    assert payloads[1]["max_tokens"] == 1260
