@@ -6,7 +6,7 @@ import { Activity, ArrowUpRight, ChevronDown, Coins, Menu, MessageSquare, Pause,
 
 type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[] };
 type Provider = { id: string; name: string; model: string };
-type SavedSession = { id: string; title: string; mode: string; updatedAt: string; messages: CouncilMessage[] };
+type SavedSession = { id: string; title: string; prompt: string; mode: string; updatedAt: string; messages: CouncilMessage[] };
 const MODES = [
   ["debate", "Debate", "Challenge claims and expose weak assumptions."],
   ["open_council", "Open Council", "Independent views, then constructive replies."],
@@ -85,7 +85,7 @@ export default function Home() {
   useEffect(()=>{
     if(!messages.some(m=>m.type==="session_finished"||m.type==="session_stopped")||!prompt.trim()) return;
     const id=currentSessionId||String(Date.now());
-    const entry:SavedSession={id,title:prompt.trim().slice(0,72),mode,updatedAt:new Date().toISOString(),messages};
+    const entry:SavedSession={id,title:prompt.trim().slice(0,72),prompt:prompt.trim(),mode,updatedAt:new Date().toISOString(),messages};
     setSessions(previous=>{const next=[entry,...previous.filter(item=>item.id!==id)].slice(0,30); try{localStorage.setItem("ai-council:sessions",JSON.stringify(next));}catch{} return next;});
     if(!currentSessionId) setCurrentSessionId(id);
   },[messages,prompt,mode,currentSessionId]);
@@ -113,7 +113,7 @@ export default function Home() {
   }
   function stopCouncil(){abortRef.current?.abort();}
   function newSession(){if(busy)stopCouncil();setMessages([]);setPrompt("");setError("");setCurrentSessionId(null);setMobileTab("chat");}
-  function openSession(session:SavedSession){if(busy)stopCouncil();setCurrentSessionId(session.id);setPrompt(session.title);setMode(session.mode);setMessages(session.messages);setError("");setMobileTab("chat");}
+  function openSession(session:SavedSession){if(busy)stopCouncil();setCurrentSessionId(session.id);setPrompt(session.prompt||session.title);setMode(session.mode);setMessages(session.messages);setError("");setMobileTab("chat");}
 
   const feed=<div className="feed" ref={feedRef}>
     {messages.length===0&&<div className="empty"><div className="empty-mark"><Scale size={30}/></div><h2>{busy?"Calling the council…":"Put an idea before the council."}</h2><p>{busy?"Waiting for the first model response.":`${providers.length} configured providers. Real responses only; no simulated participants.`}</p></div>}
@@ -151,6 +151,6 @@ export default function Home() {
     </div>
     <nav className="mobile-tabs">{[["chat","Council Chat"],["participants","Participants"],["report","Mod Report"],["limits","Cost / Limits"]].map(([key,label])=><button key={key} className={mobileTab===key?"tab-active":""} onClick={()=>setMobileTab(key)}>{label}</button>)}</nav>
     <div className={mobileTab==="chat"?"mobile-panel mobile-active":"mobile-panel"}>{null}</div>
-    {mobileTab!=="chat"&&<div className="mobile-inspector">{mobileTab==="participants"?participants:mobileTab==="report"?report:mobileTab==="limits"?limits:<><section className="side-section"><div className="section-title"><span className="section-label"><MessageSquare size={12}/> MY COUNCILS</span></div><div className="session-item active"><i/>Current session</div></section><section className="side-section"><div className="section-title"><span className="section-label"><ChevronDown size={12}/> DISCUSSION MODE</span></div>{MODES.map(m=><button key={m[0]} className={mode===m[0]?"mode-option selected":"mode-option"} onClick={()=>{setMode(m[0]);setMobileTab("chat");}}><span>{m[1]}</span><small>{m[2]}</small></button>)}</section></>}</div>}
+    {mobileTab!=="chat"&&<div className="mobile-inspector">{mobileTab==="participants"?participants:mobileTab==="report"?report:mobileTab==="limits"?limits:<><section className="side-section"><div className="section-title"><span className="section-label"><MessageSquare size={12}/> RECENT SESSIONS</span></div><button className="new-session" onClick={newSession}><Plus size={14}/> New session</button>{sessions.map(session=><button key={session.id} className="history-item" onClick={()=>openSession(session)}><span>{session.title}</span><small>{new Date(session.updatedAt).toLocaleDateString()}</small></button>)}{sessions.length===0&&<p className="history-empty">Saved sessions on this device will appear here.</p>}</section><section className="side-section"><div className="section-title"><span className="section-label"><ChevronDown size={12}/> DISCUSSION MODE</span></div>{MODES.map(m=><button key={m[0]} className={mode===m[0]?"mode-option selected":"mode-option"} onClick={()=>{setMode(m[0]);setMobileTab("chat");}}><span>{m[1]}</span><small>{m[2]}</small></button>)}</section></>}</div>}
   </main>;
 }
