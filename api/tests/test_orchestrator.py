@@ -306,3 +306,31 @@ def test_round_summary_uses_moderator_and_emits_five_bucket_instruction(monkeypa
     assert summary["round"] == 1
     assert "Agreements; Disagreements; Evidence; Unresolved Questions; Next Steps" in calls[-1][1]
     assert calls[-1][2] == 600
+
+
+def test_auto_summary_can_be_disabled_without_extra_moderator_call(monkeypatch):
+    calls = []
+
+    async def fake_complete(provider, messages, max_tokens):
+        calls.append(messages[0]["content"])
+        return f"Reply from {provider['name']}"
+
+    monkeypatch.setattr(orchestrator, "complete", fake_complete)
+    providers = [{"id": "one", "name": "Model One", "model": "one"}]
+
+    async def collect():
+        return [
+            event async for event in orchestrator.run_council(
+                prompt="Compare these options",
+                mode="open_council",
+                rounds=2,
+                max_tokens=300,
+                providers=providers,
+                auto_summary=False,
+            )
+        ]
+
+    events = asyncio.run(collect())
+    assert len([event for event in events if event["type"] == "message"]) == 2
+    assert not any(event["type"] in {"round_summary", "summary_error"} for event in events)
+    assert len(calls) == 2
