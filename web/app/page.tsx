@@ -20,6 +20,8 @@ const MODES = [
 function inline(text: string): ReactNode[] {
   const pattern = /(\[[^\]]+\]\((?:https?:\/\/|mailto:)[^)]+\)|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\x60[^\x60]+\x60)/g;
   return text.split(pattern).filter(Boolean).map((part, i) => {
+    const link = part.match(/^\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^)]+)\)$/);
+    if (link) return <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer">{link[1]}</a>;
     if ((part.startsWith("**") && part.endsWith("**")) || (part.startsWith("__") && part.endsWith("__"))) return <strong key={i}>{part.slice(2, -2)}</strong>;
     if ((part.startsWith("*") && part.endsWith("*")) || (part.startsWith("_") && part.endsWith("_"))) return <em key={i}>{part.slice(1, -1)}</em>;
     if (part.startsWith("`") && part.endsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
@@ -44,10 +46,11 @@ function renderMarkdown(source: string): ReactNode {
     if (/^(\|?\s*:?-{3,}:?\s*\|)+$/.test(t)) continue;
     if (t.includes("|") && i+1<lines.length && /^[\s|:-]+$/.test(lines[i+1].trim())) {
       flushP(); flushL();
-      const rows=[t,...lines.slice(i+2).filter(x=>x.trim().includes("|") && x.trim())];
+      const rows=[t]; let next=i+2;
+      while(next<lines.length && lines[next].trim().includes("|") && lines[next].trim()) rows.push(lines[next++]);
       const cells=(s:string)=>s.replace(/^\|/,"").replace(/\|$/,"").split("|").map(x=>x.trim());
       out.push(<div className="table-wrap" key={out.length}><table><tbody>{rows.map((row,ri)=><tr key={ri}>{cells(row).map((cell,ci)=>ri===0?<th key={ci}>{inline(cell)}</th>:<td key={ci}>{inline(cell)}</td>)}</tr>)}</tbody></table></div>);
-      i += rows.length-1; continue;
+      i = next-1; continue;
     }
     if (/^(---+|\*\*\*+|___+)$/.test(t)) { flushP(); flushL(); out.push(<hr key={out.length}/>); continue; }
     const h=t.match(/^(#{1,4})\s+(.+)$/);
