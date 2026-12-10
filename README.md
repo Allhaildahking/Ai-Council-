@@ -4,6 +4,8 @@ AI Council is a multi-model collaboration room. Real models take turns, receive 
 
 ## Stage One prototype
 
+See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklist and remaining limits.
+
 - Next.js + TypeScript web client and FastAPI backend.
 - OpenAI-compatible provider adapters, configured server-side.
 - Up to five real model providers in one council.
