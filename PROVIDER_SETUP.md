@@ -30,10 +30,10 @@ Set `COUNCIL_PROVIDERS` to this JSON array. The Cloudflare URL uses the supporte
   },
   {
     "id": "gemini-flash-lite",
-    "name": "Gemini 3.5 Flash-Lite",
+    "name": "Gemini 3.1 Flash-Lite",
     "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
     "api_key_env": "GEMINI_API_KEY",
-    "model": "gemini-3.5-flash-lite"
+    "model": "gemini-3.1-flash-lite"
   },
   {
     "id": "cloudflare-llama",
