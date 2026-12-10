@@ -304,7 +304,7 @@ def test_approval_is_bound_to_token_and_never_executes_action():
             "action": "github.pull_request.create",
             "tool_id": "github.pull_request.create",
             "target": "Allhaildahking/Ai-Council-",
-            "parameters": {"head": "feature", "base": "main"},
+            "parameters": {"head": "feature", "base": "main", "title": "Test pull request"},
             "estimated_cost": "no charge expected",
         },
     )
@@ -327,7 +327,7 @@ def test_approval_rejects_wrong_token():
     client = TestClient(main.app)
     created = client.post(
         "/api/v1/approvals",
-        json={"action": "youtube.video.upload", "tool_id": "youtube.video.upload", "target": "channel/video"},
+        json={"action": "youtube.video.upload", "tool_id": "youtube.video.upload", "target": "channel/video", "parameters": {"file_ref": "upload-1", "title": "Test video", "privacy_status": "private"}},
     ).json()
     response = client.post(
         f"/api/v1/approvals/{created['approval_id']}/decision",
@@ -376,6 +376,7 @@ def test_approval_lookup_requires_capability_token():
             "action": "github.pull_request.create",
             "tool_id": "github.pull_request.create",
             "target": "owner/repo",
+            "parameters": {"head": "topic", "base": "main", "title": "Test pull request"},
         },
     ).json()
     response = client.post(
@@ -395,7 +396,7 @@ def test_approval_expires_and_cannot_be_approved_after_expiry():
         action="github.pull_request.create",
         tool_id="github.pull_request.create",
         target="owner/repo",
-        parameters={"head": "topic", "base": "main"},
+        parameters={"head": "topic", "base": "main", "title": "Test pull request"},
     )
     store._records[pending["approval_id"]]["expires_at"] = (
         datetime.now(timezone.utc) - timedelta(seconds=1)
@@ -410,7 +411,7 @@ def test_approval_parameters_are_copied_on_create_and_read():
     from app.approvals import ApprovalStore
 
     store = ApprovalStore()
-    source = {"head": "topic", "base": "main"}
+    source = {"head": "topic", "base": "main", "title": "Test pull request"}
     pending = store.create(
         action="github.pull_request.create",
         tool_id="github.pull_request.create",
@@ -420,10 +421,10 @@ def test_approval_parameters_are_copied_on_create_and_read():
     source["head"] = "mutated-source"
     pending["parameters"]["base"] = "mutated-response"
     first_read = store.get(pending["approval_id"], pending["approval_token"])
-    assert first_read["parameters"] == {"head": "topic", "base": "main"}
+    assert first_read["parameters"] == {"head": "topic", "base": "main", "title": "Test pull request"}
     first_read["parameters"]["head"] = "mutated-read"
     second_read = store.get(pending["approval_id"], pending["approval_token"])
-    assert second_read["parameters"] == {"head": "topic", "base": "main"}
+    assert second_read["parameters"] == {"head": "topic", "base": "main", "title": "Test pull request"}
 
 
 def test_every_approval_action_is_declared_in_disabled_tool_manifest():
@@ -452,3 +453,87 @@ def test_council_request_rejects_whitespace_only_prompt():
     with pytest.raises(ValidationError):
         CouncilRequest(prompt="   ")
     assert CouncilRequest(prompt="  Explain this clearly  ").prompt == "Explain this clearly"
+
+
+def test_approval_rejects_missing_or_unknown_tool_parameters():
+    client = TestClient(main.app)
+    missing = client.post(
+        "/api/v1/approvals",
+        json={
+            "action": "github.pull_request.create",
+            "tool_id": "github.pull_request.create",
+            "target": "owner/repo",
+            "parameters": {"head": "topic", "base": "main"},
+        },
+    )
+    assert missing.status_code == 422
+    assert "title" in missing.json()["detail"]
+
+    unknown = client.post(
+        "/api/v1/approvals",
+        json={
+            "action": "github.pull_request.create",
+            "tool_id": "github.pull_request.create",
+            "target": "owner/repo",
+            "parameters": {
+                "head": "topic", "base": "main", "title": "PR",
+                "admin_override": True,
+            },
+        },
+    )
+    assert unknown.status_code == 422
+    assert "Unexpected parameter" in unknown.json()["detail"]
+
+
+def test_tool_manifest_exposes_json_schemas_without_enabling_execution():
+    from app.tool_registry import list_tools
+
+    tools = {tool["id"]: tool for tool in list_tools()}
+    assert tools["github.pull_request.create"]["input_schema"]["required"] == ["head", "base", "title"]
+    assert tools["trading.order.submit"]["input_schema"]["properties"]["quantity"]["type"] == "string"
+    assert all(tool["enabled"] is False for tool in tools.values())
+
+
+
+def test_upload_contract_keeps_new_video_private_until_separate_publish():
+    from app.tool_registry import validate_tool_arguments
+
+    validate_tool_arguments(
+        "youtube.video.upload",
+        {"file_ref": "file-1", "title": "Draft", "privacy_status": "private"},
+    )
+    with pytest.raises(ValueError):
+        validate_tool_arguments(
+            "youtube.video.upload",
+            {"file_ref": "file-1", "title": "Draft", "privacy_status": "public"},
+        )
+
+
+def test_trading_contract_requires_positive_limit_price_and_separates_market_orders():
+    from app.tool_registry import validate_tool_arguments
+
+    base = {
+        "exchange": "example",
+        "symbol": "BTCUSDT",
+        "side": "buy",
+        "order_type": "limit",
+        "quantity": "0.01",
+        "client_order_id": "council-order-001",
+    }
+    with pytest.raises(ValueError, match="require an explicit price"):
+        validate_tool_arguments("trading.order.submit", base)
+
+    validate_tool_arguments(
+        "trading.order.submit",
+        {**base, "price": "50000.00"},
+    )
+    with pytest.raises(ValueError, match="must be greater than zero"):
+        validate_tool_arguments(
+            "trading.order.submit",
+            {**base, "price": "0"},
+        )
+    with pytest.raises(ValueError, match="must not include a limit price"):
+        validate_tool_arguments(
+            "trading.order.submit",
+            {**base, "order_type": "market", "price": "50000"},
+        )

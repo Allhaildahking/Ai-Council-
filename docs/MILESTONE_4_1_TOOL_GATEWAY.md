@@ -4,6 +4,9 @@
 
 ## Implemented in this milestone
 
+- Each planned integration now has a machine-readable JSON input schema, including required fields, enums, type constraints and bounded lengths.
+- Approval creation validates parameters against the exact tool contract and rejects unknown or missing fields. Limit orders require an explicit positive price; market orders reject a limit price. Video uploads are constrained to private visibility so publishing remains a separate approval.
+
 - A typed capability manifest at `api/app/tool_registry.py`.
 - `GET /api/v1/tools` reports declared capabilities and explicitly reports `execution_enabled: false`.
 - `POST /api/v1/approvals` creates a short-lived approval record for an allowlisted consequential action.
@@ -25,7 +28,7 @@ Content-Type: application/json
   "action": "github.pull_request.create",
   "tool_id": "github.pull_request.create",
   "target": "owner/repository",
-  "parameters": {"head": "feature-branch", "base": "main"},
+  "parameters": {"head": "feature-branch", "base": "main", "title": "Review proposed change"},
   "estimated_cost": "no direct charge expected",
   "requested_by": "unverified-client"
 }
@@ -76,3 +79,8 @@ Treat upload, thumbnail, metadata update and playlist insertion as separately re
 - Decision requires the exact bearer token and a pending, unexpired record.
 - Approve/reject only changes approval state; it never calls a tool.
 - Summary-disabled Council runs do not make the extra Moderator call.
+
+
+## Tool contract validation milestone
+
+The manifest is a contract catalogue, not an execution registry. The current validation layer accepts only the schema subset used by these contracts (objects, required properties, primitive types, enums, string patterns/lengths, bounded arrays and integer ranges). Every approval request must match its declared tool ID and schema before a pending approval can be created. These checks do not make any adapter executable and do not replace provider-side validation.

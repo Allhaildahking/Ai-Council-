@@ -11,6 +11,8 @@ import secrets
 import threading
 from typing import Any
 
+from app.tool_registry import validate_tool_arguments
+
 APPROVAL_TTL_SECONDS = 15 * 60
 MAX_PARAMETER_BYTES = 16_384
 MAX_RECORDS = 500
@@ -63,6 +65,10 @@ class ApprovalStore:
             raise ApprovalError("The tool ID does not match the requested action.")
         if not tool_id.strip() or not target.strip():
             raise ApprovalError("A tool ID and exact action target are required.")
+        try:
+            validate_tool_arguments(tool_id, parameters)
+        except ValueError as exc:
+            raise ApprovalError(str(exc)) from exc
         if len(str(parameters).encode("utf-8")) > MAX_PARAMETER_BYTES:
             raise ApprovalError("Approval parameters exceed the 16 KB limit.")
         now = datetime.now(timezone.utc)
