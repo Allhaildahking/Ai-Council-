@@ -404,3 +404,32 @@ def test_approval_expires_and_cannot_be_approved_after_expiry():
     assert expired["status"] == "expired"
     with pytest.raises(ApprovalError):
         store.decide(pending["approval_id"], pending["approval_token"], "approved")
+
+
+def test_approval_parameters_are_copied_on_create_and_read():
+    from app.approvals import ApprovalStore
+
+    store = ApprovalStore()
+    source = {"head": "topic", "base": "main"}
+    pending = store.create(
+        action="github.pull_request.create",
+        tool_id="github.pull_request.create",
+        target="owner/repo",
+        parameters=source,
+    )
+    source["head"] = "mutated-source"
+    pending["parameters"]["base"] = "mutated-response"
+    first_read = store.get(pending["approval_id"], pending["approval_token"])
+    assert first_read["parameters"] == {"head": "topic", "base": "main"}
+    first_read["parameters"]["head"] = "mutated-read"
+    second_read = store.get(pending["approval_id"], pending["approval_token"])
+    assert second_read["parameters"] == {"head": "topic", "base": "main"}
+
+
+def test_every_approval_action_is_declared_in_disabled_tool_manifest():
+    from app.approvals import ACTION_TOOL_IDS
+    from app.tool_registry import list_tools
+
+    declared = {tool["id"] for tool in list_tools()}
+    assert set(ACTION_TOOL_IDS.values()).issubset(declared)
+    assert all(tool["enabled"] is False for tool in list_tools())
