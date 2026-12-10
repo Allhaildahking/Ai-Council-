@@ -17,10 +17,10 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 - Per-model output-token limits, round limits and bounded provider retry behaviour.
 - Provider failures are isolated; successful replies remain visible when another provider fails.
 - Device-local session history (up to 30 sessions) for returning to completed discussions.
-- Responsive dark workspace with participant, session-summary and usage-limit panels.
+- Responsive dark workspace with participant, session-summary and session-control panels.\n- Initial disabled tool capability manifest and short-lived approval-record foundation; no external tool execution or durable approvals yet.
 - API tests and a separate frontend production-build workflow.
 
-## Important boundaries
+## Development and release policy\n\nAI Council is being built before its commercial model is decided. Subscription tiers, product pricing and free-versus-paid feature boundaries are intentionally deferred until the project is feature-complete and public-release planning begins. During development, prefer no-cost provider options where practical and never add a paid dependency or automatic paid fallback without explicit approval. Provider-level quotas and charges remain controlled by each provider.\n\n## Important boundaries
 
 - Session history is stored in the current browser's local storage. It is not cloud-synced, shared between devices, or protected by user authentication.
 - No PostgreSQL/database-backed workspace, accounts, project memory, or OAuth integrations are included in this prototype.
