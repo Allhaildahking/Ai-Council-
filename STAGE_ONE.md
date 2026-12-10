@@ -6,7 +6,7 @@ Stage One is the usable multi-model council prototype. It proves that several re
 
 - [x] Connect real OpenAI-compatible providers using server-side credentials.
 - [x] Expose no more than five configured providers to a council session.
-- [x] Pass each model the same conversation history plus earlier members' replies.
+- [x] Keep every first-round response independent; share the complete transcript from round two onward.
 - [x] Run bounded sequential turns across up to five rounds.
 - [x] Stream events to the client as they arrive.
 - [x] Allow the user to interrupt an active stream.
