@@ -4,6 +4,7 @@ Schemas are validation contracts only. Every adapter remains disabled until its
 credential flow, execution boundary, and end-to-end tests are implemented.
 """
 from copy import deepcopy
+from decimal import Decimal, InvalidOperation
 import re
 from typing import Any
 
@@ -95,7 +96,7 @@ TOOL_MANIFEST: list[dict[str, Any]] = [
             "file_ref": _string("User-selected local or connected-storage file reference.", maximum=1000),
             "title": _string("Video title.", maximum=100),
             "description": {"type": "string", "description": "Video description.", "maxLength": 5000},
-            "privacy_status": _string("Initial visibility; default should be private.", maximum=20, enum=["private", "unlisted", "public"]),
+            "privacy_status": _string("Uploaded videos remain private until a separate publish approval.", maximum=20, enum=["private"]),
             "category_id": _string("Optional YouTube category ID.", maximum=10),
             "tags": {"type": "array", "description": "Optional video tags.", "items": {"type": "string", "maxLength": 100}, "maxItems": 30},
         }, ["file_ref", "title", "privacy_status"]),
@@ -212,8 +213,16 @@ def validate_tool_arguments(tool_id: str, arguments: dict[str, Any]) -> None:
                 raise ValueError(f"Parameter '{name}' has an invalid length.")
             if "enum" in rule and value not in rule["enum"]:
                 raise ValueError(f"Parameter '{name}' must be one of: {', '.join(rule['enum'])}.")
+            if rule.get("minLength", 0) > 0 and not value.strip():
+                raise ValueError(f"Parameter '{name}' cannot be blank.")
             if "pattern" in rule and not re.fullmatch(rule["pattern"], value):
                 raise ValueError(f"Parameter '{name}' has an invalid format.")
+            if tool_id == "trading.order.submit" and name in {"quantity", "price"}:
+                try:
+                    if Decimal(value) <= 0:
+                        raise ValueError(f"Parameter '{name}' must be greater than zero.")
+                except InvalidOperation as exc:
+                    raise ValueError(f"Parameter '{name}' must be a valid decimal.") from exc
         elif expected == "integer":
             if value < rule.get("minimum", value) or value > rule.get("maximum", value):
                 raise ValueError(f"Parameter '{name}' is outside its allowed range.")
@@ -226,6 +235,13 @@ def validate_tool_arguments(tool_id: str, arguments: dict[str, Any]) -> None:
                 for item in value
             ):
                 raise ValueError(f"Parameter '{name}' must contain only valid strings.")
+    if tool_id == "trading.order.submit":
+        order_type = arguments.get("order_type")
+        has_price = "price" in arguments
+        if order_type == "limit" and not has_price:
+            raise ValueError("Limit orders require an explicit price.")
+        if order_type == "market" and has_price:
+            raise ValueError("Market orders must not include a limit price.")
 
 
 def list_tools() -> list[dict[str, Any]]:
