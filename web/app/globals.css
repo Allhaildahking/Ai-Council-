@@ -259,3 +259,7 @@ button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px sol
  .jump-live{bottom:130px;right:14px}
 }
 @media(prefers-reduced-motion:reduce){.thinking-dot,.live-indicator{animation:none}}
+
+.participant-strip{display:flex;align-items:center;gap:8px;overflow-x:auto;padding:9px clamp(14px,3vw,34px);scrollbar-width:none}
+.participant-strip::-webkit-scrollbar{display:none}
+@media(max-width:767px){.participant-strip{padding:7px 9px}}
