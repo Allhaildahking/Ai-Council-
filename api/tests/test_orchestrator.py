@@ -121,3 +121,16 @@ def test_concise_request_is_enforced_for_members_and_synthesis(monkeypatch):
     assert synthesis[0]["content"] == "First sentence."
     assert all(call[2] == 420 for call in calls)
     assert all("exactly one short sentence" in call[1].lower() for call in calls)
+
+
+def test_visible_answer_removes_bracketed_provider_prefix():
+    assert orchestrator._clean_visible_answer(
+        "[Muse Ember 1.1 via OpenRouter]: I'm doing well.",
+        "Muse Ember 1.1 via OpenRouter",
+    ) == "I'm doing well."
+
+
+def test_system_prompt_forbids_unverified_runtime_telemetry():
+    prompt = orchestrator._system_prompt("open_council", "Model One")
+    assert "Never invent or imply access to live system telemetry" in prompt
+    assert "answer naturally and briefly" in prompt
