@@ -17,7 +17,7 @@ Add provider credentials to the API service environment. Never commit keys or pa
 
 ## 2. Configure the five seats
 
-Set `COUNCIL_PROVIDERS` to this JSON array. The Cloudflare URL uses the supported `${CLOUDFLARE_ACCOUNT_ID}` environment placeholder; the API expands it at startup.
+Set `COUNCIL_PROVIDERS` to this JSON array. The Cloudflare URL uses the supported `${CLOUDFLARE_ACCOUNT_ID}` environment placeholder; the API expands it at startup. Optional seat-local fallback chains can be configured separately in `COUNCIL_FALLBACKS`, a JSON object keyed by the exact seat IDs.
 
 ```json
 [
@@ -63,6 +63,18 @@ Set `COUNCIL_PROVIDERS` to this JSON array. The Cloudflare URL uses the supporte
 Gemini's older 2.5 Flash model ID is no longer the preferred current choice; this configuration uses Flash-Lite. Verify model availability and quotas in each provider dashboard. Free access is rate-limited and can change. A configured seat is not considered healthy until a live request succeeds.
 
 Cloudflare Workers AI's OpenAI-compatible endpoint is `https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1`. The API token must have Workers AI permissions. The separate AI Gateway `/ai/run` example is a different request format and is not used by this adapter.
+
+Example `COUNCIL_FALLBACKS` value (only use models confirmed for your own provider account):
+
+```json
+{
+  "gemini-flash-lite": ["gemini-3.5-flash-lite"],
+  "cloudflare-llama": ["@cf/zai-org/glm-4.7-flash", "@cf/nvidia/nemotron-3-120b-a12b"],
+  "openrouter-muse-ember": ["openrouter/free"]
+}
+```
+
+The Groq and SambaNova seats are deliberately left without automatic model fallbacks until a zero-cost alternative is verified for those accounts. This avoids silently routing requests to a paid model.
 
 ## 3. Run the API locally
 
