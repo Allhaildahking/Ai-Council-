@@ -198,7 +198,7 @@ def test_reasoning_only_length_response_retries_with_larger_budget(monkeypatch):
 
 
 
-def test_openrouter_free_router_caps_reasoning_and_allows_provider_fallbacks(monkeypatch):
+def test_openrouter_free_router_caps_reasoning_and_disables_provider_fallbacks(monkeypatch):
     captured = {}
 
     class FakeClient:
@@ -229,7 +229,7 @@ def test_openrouter_free_router_caps_reasoning_and_allows_provider_fallbacks(mon
 
     assert result == "Visible answer."
     assert captured["reasoning"] == {"effort": "minimal", "exclude": True}
-    assert captured["provider"] == {"allow_fallbacks": True}
+    assert captured["provider"] == {"allow_fallbacks": False}
 
 
 def test_configured_provider_keeps_its_seat_local_fallbacks(monkeypatch):
@@ -239,6 +239,7 @@ def test_configured_provider_keeps_its_seat_local_fallbacks(monkeypatch):
         '"api_key_env":"TEST_KEY","model":"primary","fallback_models":["backup-a","backup-b"]}]',
     )
     monkeypatch.setenv("TEST_KEY", "test-token")
+    monkeypatch.setenv("COUNCIL_ALLOW_MODEL_FALLBACKS", "true")
     configured = providers.configured_providers()
     assert configured[0]["fallback_models"] == ["backup-a", "backup-b"]
 
@@ -307,6 +308,7 @@ def test_configured_fallbacks_can_be_supplied_by_seat_id(monkeypatch):
         '"api_key_env":"TEST_KEY","model":"primary"}]',
     )
     monkeypatch.setenv("COUNCIL_FALLBACKS", '{"gemini-seat":["backup-model"]}')
+    monkeypatch.setenv("COUNCIL_ALLOW_MODEL_FALLBACKS", "true")
     monkeypatch.setenv("TEST_KEY", "test-token")
     configured = providers.configured_providers()
     assert configured[0]["fallback_models"] == ["backup-model"]
@@ -391,3 +393,18 @@ def test_non_openrouter_quota_error_is_not_mislabeled(monkeypatch):
     except RuntimeError as exc:
         assert "Provider request quota is exhausted" in str(exc)
         assert "OpenRouter" not in str(exc)
+
+
+def test_configured_model_fallbacks_are_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("COUNCIL_ALLOW_MODEL_FALLBACKS", raising=False)
+    monkeypatch.setenv(
+        "COUNCIL_PROVIDERS",
+        '[{"id":"seat-a","name":"Seat A","base_url":"https://provider.example/v1",'
+        '"api_key_env":"TEST_KEY","model":"primary","fallback_models":["possibly-paid-backup"]}]',
+    )
+    monkeypatch.setenv("COUNCIL_FALLBACKS", '{"seat-a":["another-backup"]}')
+    monkeypatch.setenv("TEST_KEY", "test-token")
+
+    configured = providers.configured_providers()
+
+    assert configured[0]["fallback_models"] == []

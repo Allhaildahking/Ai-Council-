@@ -52,6 +52,9 @@ def configured_providers() -> list[dict[str, Any]]:
         configured_fallbacks = {}
     if not isinstance(configured_fallbacks, dict):
         configured_fallbacks = {}
+    # A fallback may have different pricing or quota terms. Keep automatic
+    # model switching disabled unless an operator explicitly opts in.
+    allow_model_fallbacks = os.getenv("COUNCIL_ALLOW_MODEL_FALLBACKS", "false").strip().lower() == "true"
     if not isinstance(entries, list):
         return ready
     for index, item in enumerate(entries):
@@ -83,7 +86,7 @@ def configured_providers() -> list[dict[str, Any]]:
                         item.get("fallback_models", configured_fallbacks.get(str(item.get("id", f"model-{index + 1}")), []))
                     )
                     if isinstance(value, str) and value.strip() and value.strip() != model
-                ] if isinstance(item.get("fallback_models", configured_fallbacks.get(str(item.get("id", f"model-{index + 1}")), [])), list) else [],
+                ] if allow_model_fallbacks and isinstance(item.get("fallback_models", configured_fallbacks.get(str(item.get("id", f"model-{index + 1}")), [])), list) else [],
             })
     return ready
 
@@ -139,7 +142,7 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
             "temperature": 0.5,
         }
         if is_openrouter:
-            payload["provider"] = {"allow_fallbacks": True}
+            payload["provider"] = {"allow_fallbacks": False}
         if model in ("meta/muse-ember-1.1:free", "openrouter/free"):
             payload["reasoning"] = {"effort": "minimal", "exclude": True}
         elif model == "openai/gpt-oss-20b" and not is_openrouter:

@@ -16,7 +16,7 @@ Add provider credentials to the API service environment. Never commit keys or pa
 
 ## 2. Configure the four hosted seats
 
-Set `COUNCIL_PROVIDERS` to this JSON array. The Cloudflare URL uses the supported `${CLOUDFLARE_ACCOUNT_ID}` environment placeholder; the API expands it at startup. Optional seat-local fallback chains can be configured separately in `COUNCIL_FALLBACKS`, a JSON object keyed by the exact seat IDs.
+Set `COUNCIL_PROVIDERS` to this JSON array. The Cloudflare URL uses the supported `${CLOUDFLARE_ACCOUNT_ID}` environment placeholder; the API expands it at startup. Seat-local fallback chains can be listed in `COUNCIL_FALLBACKS`, a JSON object keyed by the exact seat IDs, but automatic model switching is disabled by default.
 
 ```json
 [
@@ -56,7 +56,7 @@ Gemini's older 2.5 Flash model ID is no longer the preferred current choice; thi
 
 Cloudflare Workers AI's OpenAI-compatible endpoint is `https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1`. The API token must have Workers AI permissions. The separate AI Gateway `/ai/run` example is a different request format and is not used by this adapter.
 
-Example `COUNCIL_FALLBACKS` value (only use models confirmed for your own provider account):
+Example `COUNCIL_FALLBACKS` value (only use models confirmed for your own provider account). It has no effect unless `COUNCIL_ALLOW_MODEL_FALLBACKS=true` is explicitly set on the API service:
 
 ```json
 {
@@ -66,7 +66,7 @@ Example `COUNCIL_FALLBACKS` value (only use models confirmed for your own provid
 }
 ```
 
-The Groq seat is deliberately left without an automatic model fallback until a zero-cost alternative is verified for that account. This avoids silently routing requests to a paid model.
+Automatic model fallback is disabled by default for every seat. Enabling it is an explicit operator decision and should happen only after checking each fallback model, provider billing terms, account quota and regional availability. OpenRouter requests also disable provider-level routing fallbacks, preventing the gateway from silently selecting another provider route.
 
 ## 3. Run the API locally
 
@@ -107,7 +107,7 @@ Open `http://localhost:3000`.
 - Later models receive the shared conversation so far.
 - One provider failure does not stop the remaining members.
 - Transient 429 and 5xx responses receive bounded retries.
-- Each seat can define its own ordered `fallback_models` array. The API tries those models only after availability failures (404, 410, 429, 5xx, or transport/timeouts); authentication and request-validation errors do not trigger fallbacks.
+- Each seat can define an ordered `fallback_models` array, but the API ignores all configured fallback models unless `COUNCIL_ALLOW_MODEL_FALLBACKS=true` is explicitly set. When enabled, it tries them only after availability failures (404, 410, 429, 5xx, or transport/timeouts); authentication and request-validation errors do not trigger fallbacks. Review the cost and quota terms of every fallback before enabling this switch.
 - Each successful message includes `served_model` and `used_fallback` metadata so the UI/API can identify the model that actually answered. Fallbacks remain within that seat and use its configured provider endpoint and credentials.
 - Configure fallback model IDs only after confirming they are supported by that provider and account. A model fallback does not protect against a full provider outage; that requires a separate provider route.
 - Stop button aborts the active request.
