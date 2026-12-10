@@ -6,6 +6,9 @@ on:
       - main
     paths:
       - .github/workflows/dependency-locks.yml
+      - web/package.json
+      - api/requirements.in
+      - api/requirements-dev.in
 
 permissions:
   contents: write
