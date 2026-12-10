@@ -90,7 +90,7 @@ def test_concise_answer_removes_prefix_and_extra_sentences():
 def test_normal_prompt_keeps_standard_response_format():
     assert not orchestrator._is_concise_request("Compare the advantages and risks of both options")
     prompt = orchestrator._system_prompt("decision", "Model One", concise=False)
-    assert "2-3 short" in prompt
+    assert "roughly 420 tokens" in prompt
 
 
 def test_concise_request_is_enforced_for_members_and_synthesis(monkeypatch):
@@ -142,3 +142,57 @@ def test_council_personality_is_playful_but_not_cruel():
     assert "must never become a pile-on, bully the user" in prompt
     assert "Do not force a joke into every answer" in prompt
 
+
+
+def test_round_guidance_has_distinct_open_challenge_and_final_phases():
+    opening = orchestrator._round_guidance(1, 3)
+    challenge = orchestrator._round_guidance(2, 3)
+    final = orchestrator._round_guidance(3, 3)
+    assert "INDEPENDENT OPENING" in opening
+    assert "specific claim" in challenge
+    assert "genuinely new contribution" in challenge
+    assert "REVISE AND RULE" in final
+    assert "unresolved disagreement" in final
+
+
+def test_single_round_does_not_fake_a_debate():
+    guidance = orchestrator._round_guidance(1, 1)
+    assert "only round" in guidance
+    assert "Do not pretend a debate has happened" in guidance
+
+
+def test_sibling_banter_is_sharper_but_user_safe():
+    prompt = orchestrator._system_prompt("open_council", "Muse", round_number=2, total_rounds=3)
+    assert "Turn the banter up" in prompt
+    assert "playful callbacks" in prompt
+    assert "well-aimed roast" in prompt
+    assert "Keep the user out of the crossfire" in prompt
+    assert "Attack the argument, not the person" in prompt
+
+
+def test_each_round_receives_its_own_phase_prompt(monkeypatch):
+    prompts = []
+
+    async def fake_complete(provider, messages, max_tokens):
+        prompts.append(messages[0]["content"])
+        return f"Fresh contribution from {provider['name']}"
+
+    monkeypatch.setattr(orchestrator, "complete", fake_complete)
+    providers = [{"id": "one", "name": "Model One", "model": "one"}]
+
+    async def collect():
+        return [
+            event async for event in orchestrator.run_council(
+                prompt="Who has the strongest argument?",
+                mode="open_council",
+                rounds=3,
+                max_tokens=420,
+                providers=providers,
+            )
+        ]
+
+    events = asyncio.run(collect())
+    assert [event["round"] for event in events if event["type"] == "message"] == [1, 2, 3]
+    assert "INDEPENDENT OPENING" in prompts[0]
+    assert "CHALLENGE ROUND" in prompts[1]
+    assert "FINAL ROUND" in prompts[2]
