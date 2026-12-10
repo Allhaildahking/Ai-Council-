@@ -75,7 +75,7 @@ button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px sol
 .message.synthesis{border-color:#514733;background:#1c1b18}
 .markdown{font-size:13px;line-height:1.75;color:#dedede;overflow-wrap:anywhere;margin:14px 0 0}
 .markdown p{margin:0 0 10px}.markdown p:last-child{margin-bottom:0}
-.markdown strong{color:#fff;font-weight:700}
+.markdown strong{color:#fff;font-weight:700}.markdown a{color:#c8d7ff;text-decoration:underline;text-underline-offset:3px}
 .markdown h3{font-size:14px;color:#f1f1f1;margin:16px 0 7px}
 .markdown ul,.markdown ol{padding-left:21px;margin:8px 0 12px}
 .markdown li{padding-left:3px;margin:4px 0}
