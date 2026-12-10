@@ -29,7 +29,19 @@ def _is_concise_request(prompt: str) -> bool:
 
 def _clean_visible_answer(content: str, speaker: str) -> str:
     answer = content.strip()
-    prefixes = (f"[{speaker}]:", f"{speaker}:", f"**{speaker}**:")
+    # Remove UI identity/role echoes without stripping ordinary bracketed prose.
+    for _ in range(2):
+        match = re.match(r"^\s*\[([^\]\n]{1,120})\]\s*:?\s*", answer)
+        if not match:
+            break
+        label = match.group(1).strip().lower()
+        expected = speaker.strip().lower()
+        role_words = ("moderator", "generalist", "skeptic", "strategist", "scriptwriter", "code auditor", "risk manager", "researcher")
+        if label == expected or (expected in label and any(role in label for role in role_words)):
+            answer = answer[match.end():].lstrip()
+            continue
+        break
+    prefixes = (f"[{speaker}]:", f"[{speaker}]", f"{speaker}:", f"**{speaker}**:")
     for prefix in prefixes:
         if answer.lower().startswith(prefix.lower()):
             answer = answer[len(prefix):].lstrip()
@@ -126,6 +138,7 @@ async def run_council(
     successful_providers: list[dict[str, Any]] = []
     total_rounds = round_offset + rounds
     for round_number in range(round_offset + 1, total_rounds + 1):
+        round_successful: list[dict[str, Any]] = []
         for provider in providers:
             concise = _is_concise_request(prompt)
             messages = [{
@@ -140,6 +153,7 @@ async def run_council(
                 if concise:
                     content = _concise_visible_answer(content, provider["name"])
                 successful_providers.append(provider)
+                round_successful.append(provider)
                 transcript.append({"role": "assistant", "content": f"[{provider['name']}]: {content}"})
                 yield {
                     "type": "message",
@@ -157,33 +171,73 @@ async def run_council(
                     "model_name": provider["name"],
                     "error": str(exc)[:300],
                 }
+        # Summarize this completed round before the next round starts.
+        if round_successful and not _is_concise_request(prompt):
+            moderator = next(
+                (p for p in round_successful if p.get("role") == "Moderator"),
+                round_successful[-1],
+            )
+            summary_messages = [
+                {
+                    "role": "system",
+                    "content": (
+                        f"You are the neutral Council moderator, powered by {moderator['name']}. "
+                        "Synthesize only what the transcript supports. Do not invent agreement, evidence, "
+                        "or completed actions. Return exactly these five headings in order: "
+                        "Agreements; Disagreements; Evidence; Unresolved Questions; Next Steps. "
+                        "Use 'None established yet' when a bucket has no supported content. "
+                        "Preserve minority views and keep the report concise."
+                    ),
+                },
+                *transcript,
+                {"role": "user", "content": "Produce the five-bucket Council summary for the completed round above."},
+            ]
+            try:
+                summary_content = await complete(moderator, summary_messages, min(max_tokens, 700))
+                summary_content = _clean_visible_answer(summary_content, moderator["name"])
+                yield {
+                    "type": "round_summary",
+                    "round": round_number,
+                    "model_id": moderator["id"],
+                    "model_name": moderator["name"],
+                    "served_model": moderator.get("served_model", moderator.get("model")),
+                    "used_fallback": bool(moderator.get("used_fallback", False)),
+                    "content": summary_content,
+                }
+            except Exception as exc:
+                yield {
+                    "type": "summary_error",
+                    "round": round_number,
+                    "model_id": moderator["id"],
+                    "model_name": moderator["name"],
+                    "error": f"Session summary unavailable: {str(exc)[:200]}",
+                }
     if mode in ("decision", "synthesis") and successful_providers:
-        chair = successful_providers[-1]
-        chair_instruction = (
-            f"You are the Council Chair, powered by {chair['name']}. Return exactly one short sentence. "
-            "No bullets, headings, explanation, or verdict. Do not invent agreement."
-            if _is_concise_request(prompt) else
-            f"You are the Council Chair, powered by {chair['name']}. Produce a concise decision brief. "
-            "Separate consensus, disagreement, key trade-offs, and recommendation. Preserve meaningful dissent. "
-            "Do not invent agreement or declare consensus just because members stopped arguing."
-        )
+        chair = next((p for p in successful_providers if p.get("role") == "Moderator"), successful_providers[-1])
+        concise_synthesis = _is_concise_request(prompt)
         synthesis_messages = [
-            {"role": "system", "content": chair_instruction},
+            {
+                "role": "system",
+                "content": (
+                    f"You are the Council Chair, powered by {chair['name']}. Return exactly one short sentence. "
+                    "No bullets, headings, explanation, or verdict. Do not invent agreement."
+                    if concise_synthesis else
+                    f"You are the Council Chair, powered by {chair['name']}. "
+                    "Produce a concise decision brief. Separate consensus, disagreement, key trade-offs, "
+                    "and recommendation. Preserve meaningful dissent. Do not invent agreement."
+                ),
+            },
             *transcript,
-            {"role": "user", "content": "Write the final council synthesis in one short sentence." if _is_concise_request(prompt) else "Write the final council synthesis in no more than 180 words. Identify the strongest argument, the strongest objection, and any unresolved disagreement."},
+            {"role": "user", "content": "Write the final council synthesis in one short sentence." if concise_synthesis else "Write the final council synthesis in no more than 180 words. Identify the strongest argument, strongest objection, and unresolved disagreement."},
         ]
         try:
-            concise_synthesis = _is_concise_request(prompt)
             content = await complete(chair, synthesis_messages, max_tokens)
+            content = _clean_visible_answer(content, chair["name"])
             if concise_synthesis:
                 content = _concise_visible_answer(content, chair["name"])
             yield {"type": "synthesis", "model_id": chair["id"], "model_name": chair["name"], "content": content}
         except Exception as exc:
             yield {"type": "provider_error", "model_id": chair["id"], "model_name": chair["name"], "error": f"Synthesis failed: {str(exc)[:250]}"}
     elif mode in ("decision", "synthesis"):
-        yield {
-            "type": "provider_error",
-            "model_name": "Council Chair",
-            "error": "Synthesis unavailable because no provider returned a successful response.",
-        }
+        yield {"type": "provider_error", "model_name": "Council Chair", "error": "Synthesis unavailable because no provider returned a successful response."}
     yield {"type": "session_finished"}

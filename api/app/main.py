@@ -45,6 +45,7 @@ class CouncilRequest(BaseModel):
     user_providers: list[dict[str, str]] = Field(default_factory=list, max_length=4)
     active_provider_ids: list[str] | None = None
     provider_roles: dict[str, str] = Field(default_factory=dict)
+    pinned_models: dict[str, str] = Field(default_factory=dict)
 
 @app.get("/health")
 async def health():
@@ -103,6 +104,12 @@ async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
         active = set(request.active_provider_ids)
         providers = [p for p in providers if p["id"] in active]
     providers = providers[:5]
+    for provider in providers:
+        requested_pin = request.pinned_models.get(provider["id"], "").strip()
+        allowed_routes = {provider.get("model", ""), *provider.get("fallback_models", [])}
+        if requested_pin and requested_pin in allowed_routes:
+            provider["served_model"] = requested_pin
+            provider["used_fallback"] = requested_pin != provider.get("model")
     for provider in providers:
         role = request.provider_roles.get(provider["id"], "Generalist")
         if role not in allowed_roles:

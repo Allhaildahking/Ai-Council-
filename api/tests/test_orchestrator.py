@@ -29,7 +29,7 @@ def test_each_model_receives_previous_council_replies(monkeypatch):
 
     events = asyncio.run(collect())
     assert [event["type"] for event in events] == [
-        "session_started", "message", "message", "message", "message", "session_finished"
+        "session_started", "message", "message", "round_summary", "message", "message", "round_summary", "session_finished"
     ]
     assert observed[0][0] == "Model One"
     assert observed[1][0] == "Model Two"
@@ -68,7 +68,7 @@ def test_synthesis_mode_emits_a_chair_summary(monkeypatch):
     synthesis = [event for event in events if event["type"] == "synthesis"]
     assert len(synthesis) == 1
     assert synthesis[0]["model_name"] == "Model Two"
-    assert len(calls) == 3
+    assert len(calls) == 4  # two member replies, one round summary, one final decision synthesis
     assert any("[Model One]: Output by Model One" in item["content"] for item in calls[-1][1])
 
 
@@ -193,9 +193,10 @@ def test_each_round_receives_its_own_phase_prompt(monkeypatch):
 
     events = asyncio.run(collect())
     assert [event["round"] for event in events if event["type"] == "message"] == [1, 2, 3]
-    assert "INDEPENDENT OPENING" in prompts[0]
-    assert "CHALLENGE ROUND" in prompts[1]
-    assert "FINAL ROUND" in prompts[2]
+    model_prompts = [prompt for prompt in prompts if "INDEPENDENT OPENING" in prompt or "CHALLENGE ROUND" in prompt or "FINAL ROUND" in prompt]
+    assert "INDEPENDENT OPENING" in model_prompts[0]
+    assert "CHALLENGE ROUND" in model_prompts[1]
+    assert "FINAL ROUND" in model_prompts[2]
 
 
 def test_follow_up_round_receives_previous_session_context(monkeypatch):
@@ -264,3 +265,44 @@ def test_provider_role_is_included_in_model_instructions(monkeypatch):
 
     asyncio.run(collect())
     assert "Your assigned council role is Code Auditor" in observed[0]
+
+
+def test_bracketed_model_role_echo_is_removed():
+    assert orchestrator._clean_visible_answer(
+        "[GPT OSS 20B via Groq – Moderator] The strongest point is the test coverage.",
+        "GPT OSS 20B via Groq",
+    ) == "The strongest point is the test coverage."
+
+
+def test_round_summary_uses_moderator_and_emits_five_bucket_instruction(monkeypatch):
+    calls = []
+
+    async def fake_complete(provider, messages, max_tokens):
+        calls.append((provider["name"], messages[0]["content"], max_tokens))
+        if "neutral Council moderator" in messages[0]["content"]:
+            return "Agreements\n- Shared goal\nDisagreements\n- Timeline\nEvidence\n- Test results\nUnresolved Questions\n- Cost\nNext Steps\n- Prototype"
+        return f"Reply from {provider['name']}"
+
+    monkeypatch.setattr(orchestrator, "complete", fake_complete)
+    providers = [
+        {"id": "one", "name": "Model One", "model": "one", "role": "Generalist"},
+        {"id": "two", "name": "Model Two", "model": "two", "role": "Moderator"},
+    ]
+
+    async def collect():
+        return [
+            event async for event in orchestrator.run_council(
+                prompt="Should we build this?",
+                mode="open_council",
+                rounds=1,
+                max_tokens=600,
+                providers=providers,
+            )
+        ]
+
+    events = asyncio.run(collect())
+    summary = next(event for event in events if event["type"] == "round_summary")
+    assert summary["model_id"] == "two"
+    assert summary["round"] == 1
+    assert "Agreements; Disagreements; Evidence; Unresolved Questions; Next Steps" in calls[-1][1]
+    assert calls[-1][2] == 600
