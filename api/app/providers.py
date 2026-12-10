@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 
 DEFAULT_TIMEOUT = httpx.Timeout(75.0, connect=10.0)
-MAX_RETRY_AFTER_SECONDS = 10.0
+MAX_RETRY_AFTER_SECONDS = 30.0
 
 
 def _retry_delay(response: httpx.Response, attempt: int) -> float | None:
@@ -32,7 +32,7 @@ def _retry_delay(response: httpx.Response, attempt: int) -> float | None:
             if delay > MAX_RETRY_AFTER_SECONDS:
                 return None
             return delay
-        return min(2.0 * (2 ** attempt), MAX_RETRY_AFTER_SECONDS)
+        return min(2.0 * (2 ** attempt), 8.0)
     if response.status_code >= 500:
         return min(1.25 * (2 ** attempt), 5.0)
     return None
@@ -109,7 +109,9 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
         "max_tokens": request_tokens,
         "temperature": 0.5,
     }
-    if model == "meta/muse-ember-1.1:free":
+    if is_openrouter:
+        payload["provider"] = {"allow_fallbacks": True}
+    if model in ("meta/muse-ember-1.1:free", "openrouter/free"):
         payload["reasoning"] = {"effort": "minimal", "exclude": True}
     elif model == "openai/gpt-oss-20b" and not is_openrouter:
         # Groq documents low effort for GPT-OSS; hide internal reasoning and
@@ -132,7 +134,26 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
                 raise RuntimeError("Provider returned no HTTP response")
             if response.is_error:
                 if response.status_code == 429:
-                    raise RuntimeError("Provider rate-limited; retry later or use another council member")
+                    try:
+                        error_body = response.json().get("error") or {}
+                    except (ValueError, TypeError):
+                        error_body = {}
+                    metadata = error_body.get("metadata") or {}
+                    remaining = response.headers.get("X-RateLimit-Remaining")
+                    reset = response.headers.get("X-RateLimit-Reset")
+                    provider_code = metadata.get("provider_code")
+                    if remaining == "0":
+                        detail = "OpenRouter free-tier request quota is exhausted"
+                        if reset:
+                            detail += f" (reset timestamp: {reset})"
+                    else:
+                        detail = "Provider rate-limited or temporarily out of capacity"
+                        if provider_code:
+                            detail += f" ({provider_code})"
+                        retry_after = response.headers.get("Retry-After")
+                        if retry_after:
+                            detail += f"; retry after {retry_after}"
+                    raise RuntimeError(detail)
                 raise RuntimeError(f"Provider HTTP {response.status_code}; provider unavailable")
             return response
 
