@@ -96,15 +96,23 @@ def test_complete_retries_only_the_rate_limited_provider(monkeypatch):
     assert result == "Recovered answer."
     assert len(calls) == 2
 
-def test_gemma_provider_is_routed_to_openrouter_free_router(monkeypatch):
-    monkeypatch.setenv("COUNCIL_PROVIDERS", '[{"id":"gemma","name":"Gemma 4 31B via OpenRouter","base_url":"https://openrouter.ai/api/v1","api_key_env":"OPENROUTER_API_KEY","model":"google/gemma-4-31b-it:free"}]')
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+def test_provider_base_url_expands_environment_placeholders(monkeypatch):
+    monkeypatch.setenv("COUNCIL_PROVIDERS", '[{"id":"cloudflare","name":"Llama via Cloudflare","base_url":"https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1","api_key_env":"CLOUDFLARE_API_TOKEN","model":"@cf/meta/llama-3.1-8b-instruct"}]')
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account-123")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
 
     configured = providers.configured_providers()
 
     assert len(configured) == 1
-    assert configured[0]["model"] == "openrouter/free"
-    assert configured[0]["name"] == "OpenRouter Free Router"
+    assert configured[0]["base_url"] == "https://api.cloudflare.com/client/v4/accounts/account-123/ai/v1"
+
+
+def test_provider_with_missing_base_url_placeholder_is_skipped(monkeypatch):
+    monkeypatch.delenv("MISSING_ACCOUNT_ID", raising=False)
+    monkeypatch.setenv("COUNCIL_PROVIDERS", '[{"id":"cloudflare","base_url":"https://example.com/${MISSING_ACCOUNT_ID}/v1","api_key_env":"TEST_KEY","model":"test"}]')
+    monkeypatch.setenv("TEST_KEY", "test-token")
+
+    assert providers.configured_providers() == []
 
 
 
