@@ -107,6 +107,10 @@ export default function Home() {
     try { const saved=localStorage.getItem("ai-council:sessions"); if(saved){ const parsed=JSON.parse(saved); if(Array.isArray(parsed)) setSessions(parsed.filter(item=>item&&typeof item.id==="string"&&typeof item.title==="string"&&Array.isArray(item.messages)).slice(0,30)); } } catch { try { localStorage.removeItem("ai-council:sessions"); } catch {} }
   },[]);
   useEffect(()=>{
+    try{const saved=localStorage.getItem("ai-council:participant-settings");if(saved){const parsed=JSON.parse(saved);if(parsed&&typeof parsed==="object"){setProviderActive(parsed.active||{});setProviderRoles(parsed.roles||{});}}}catch{}finally{preferencesLoaded.current=true;}
+  },[]);
+  useEffect(()=>{if(!preferencesLoaded.current)return;try{localStorage.setItem("ai-council:participant-settings",JSON.stringify({active:providerActive,roles:providerRoles}));}catch{}},[providerActive,providerRoles]);
+  useEffect(()=>{
     if(!messages.some(m=>m.type==="session_finished"||m.type==="session_stopped"||m.type==="session_error")||!activePrompt.trim()) return;
     const id=currentSessionId||String(Date.now());
     const cleanTitle=activePrompt.trim().replace(/\\s+/g," ").replace(/^[#>*\\s]+/,"");\n    const entry:SavedSession={id,title:cleanTitle.charAt(0).toUpperCase()+cleanTitle.slice(1,72),prompt:activePrompt.trim(),mode,updatedAt:new Date().toISOString(),messages};
