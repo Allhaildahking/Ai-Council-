@@ -18,7 +18,8 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 - Provider failures are isolated; successful replies remain visible when another provider fails.
 - Device-local session history (up to 30 sessions) for returning to completed discussions.
 - Responsive dark workspace with participant, session-summary and session-control panels.
-- Initial disabled tool capability manifest and short-lived approval-record foundation; no external tool execution or durable approvals yet.
+- Typed tool capability catalog and short-lived approval-record foundation; no consequential external tool execution or durable approvals yet.
+- Stateless MCP Streamable HTTP endpoint at `/mcp` (protocol `2026-07-28`) with read-only provider and integration-catalog tools. See [MCP transport and safety boundary](docs/STATELESS_MCP_TRANSPORT.md).
 - API tests and a separate frontend production-build workflow.
 
 ## Development and release policy
