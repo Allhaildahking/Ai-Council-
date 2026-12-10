@@ -90,7 +90,8 @@ export default function Home() {
     if(!currentSessionId) setCurrentSessionId(id);
   },[messages,prompt,mode,currentSessionId]);
   useEffect(()=>{
-    let active=true;\n    fetch("/api/v1/capabilities").then(async r=>{if(!r.ok) throw new Error("API unavailable"); return r.json();})
+    let active=true;
+    fetch("/api/v1/capabilities").then(async r=>{if(!r.ok) throw new Error("API unavailable"); return r.json();})
       .then(data=>{if(active){setProviders(data.providers||[]);setApiReady(true);}})
       .catch(()=>{if(active){setProviders([]);setApiReady(false);}});
     return ()=>{active=false;abortRef.current?.abort();};
