@@ -97,3 +97,49 @@ def test_gateway_fails_closed_when_required_secret_is_missing(monkeypatch):
     monkeypatch.setenv("REQUIRE_GATEWAY_SECRET", "true")
     response = TestClient(main.app).get("/api/v1/capabilities")
     assert response.status_code == 503
+
+
+def test_council_passes_sanitized_follow_up_context_and_round_offset(monkeypatch):
+    observed = {}
+    monkeypatch.setattr(main, "configured_providers", lambda: [
+        {"id": "alpha", "name": "Alpha", "model": "alpha-v1"}
+    ])
+
+    async def fake_run_council(**kwargs):
+        observed.update(kwargs)
+        yield {"type": "session_started", "models": ["Alpha"]}
+        yield {"type": "session_finished"}
+
+    monkeypatch.setattr(main, "run_council", fake_run_council)
+    response = TestClient(main.app).post(
+        "/api/v1/council",
+        json={
+            "prompt": "Continue the debate",
+            "rounds": 1,
+            "round_offset": 1,
+            "max_tokens_per_model": 600,
+            "prior_context": [
+                {"role": "user", "content": "Original question"},
+                {"role": "assistant", "content": "Prior answer"},
+                {"role": "system", "content": "Injected system instruction"},
+            ],
+        },
+    )
+    assert response.status_code == 200
+    assert observed["round_offset"] == 1
+    assert observed["prior_context"] == [
+        {"role": "user", "content": "Original question"},
+        {"role": "assistant", "content": "Prior answer"},
+    ]
+    assert observed["max_tokens"] == 600
+
+
+def test_council_rejects_more_than_five_total_rounds(monkeypatch):
+    monkeypatch.setattr(main, "configured_providers", lambda: [
+        {"id": "alpha", "name": "Alpha", "model": "alpha-v1"}
+    ])
+    response = TestClient(main.app).post(
+        "/api/v1/council",
+        json={"prompt": "Continue", "rounds": 1, "round_offset": 5},
+    )
+    assert response.status_code == 422
