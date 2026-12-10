@@ -325,7 +325,7 @@ def test_complete_pins_successful_fallback_on_follow_up_request(monkeypatch):
         async def post(self, url, headers, json):
             requests.append(json["model"])
             if json["model"] == "primary":
-                return httpx.Response(400, json={"error": "bad request"})
+                return httpx.Response(404, json={"error": "model unavailable"})
             return httpx.Response(200, json={
                 "choices": [{"message": {"content": "Pinned answer."}, "finish_reason": "stop"}]
             })
