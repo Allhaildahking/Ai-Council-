@@ -93,7 +93,7 @@ export default function Home() {
   const [error,setError]=useState("");
   const [mobileTab,setMobileTab]=useState("chat");
   const abortRef=useRef<AbortController|null>(null);
-  const feedRef=useRef<HTMLDivElement|null>(null);
+  const feedRef=useRef<HTMLDivElement|null>(null);\n  const preferencesLoaded=useRef(false);
   const activeMode=MODES.find(x=>x[0]===mode)?.[1] || "Open Council";
   const visibleProviders=[...providers,...byokProviders];
   const activeProviders=visibleProviders.filter(p=>providerActive[p.id]!==false);
