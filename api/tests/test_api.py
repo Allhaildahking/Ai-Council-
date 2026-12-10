@@ -384,3 +384,23 @@ def test_approval_lookup_requires_capability_token():
     )
     assert response.status_code == 200
     assert response.json()["status"] == "pending"
+
+
+def test_approval_expires_and_cannot_be_approved_after_expiry():
+    from datetime import datetime, timedelta, timezone
+    from app.approvals import ApprovalError, ApprovalStore
+
+    store = ApprovalStore()
+    pending = store.create(
+        action="github.pull_request.create",
+        tool_id="github.pull_request.create",
+        target="owner/repo",
+        parameters={"head": "topic", "base": "main"},
+    )
+    store._records[pending["approval_id"]]["expires_at"] = (
+        datetime.now(timezone.utc) - timedelta(seconds=1)
+    ).isoformat()
+    expired = store.get(pending["approval_id"], pending["approval_token"])
+    assert expired["status"] == "expired"
+    with pytest.raises(ApprovalError):
+        store.decide(pending["approval_id"], pending["approval_token"], "approved")
