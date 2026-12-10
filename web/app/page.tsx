@@ -83,12 +83,13 @@ export default function Home() {
   const started=messages.some(m=>m.type==="session_started");
   const completed=messages.some(m=>m.type==="session_finished");
   const stopped=messages.some(m=>m.type==="session_stopped");
+  const streamFailed=messages.some(m=>m.type==="session_error");
 
   useEffect(()=>{
     try { const saved=localStorage.getItem("ai-council:sessions"); if(saved){ const parsed=JSON.parse(saved); if(Array.isArray(parsed)) setSessions(parsed.filter(item=>item&&typeof item.id==="string"&&typeof item.title==="string"&&Array.isArray(item.messages)).slice(0,30)); } } catch { try { localStorage.removeItem("ai-council:sessions"); } catch {} }
   },[]);
   useEffect(()=>{
-    if(!messages.some(m=>m.type==="session_finished"||m.type==="session_stopped")||!prompt.trim()) return;
+    if(!messages.some(m=>m.type==="session_finished"||m.type==="session_stopped"||m.type==="session_error")||!prompt.trim()) return;
     const id=currentSessionId||String(Date.now());
     const entry:SavedSession={id,title:prompt.trim().slice(0,72),prompt:prompt.trim(),mode,updatedAt:new Date().toISOString(),messages};
     setSessions(previous=>{const next=[entry,...previous.filter(item=>item.id!==id)].slice(0,30); try{localStorage.setItem("ai-council:sessions",JSON.stringify(next));}catch{} return next;});
@@ -127,6 +128,7 @@ export default function Home() {
       :m.type==="provider_error"?<article className="provider-error" key={i}><strong>{m.model_name} unavailable</strong><p>{m.error}</p></article>
       :m.type==="session_started"?<div className="event-line" key={i}>SESSION STARTED · {m.models?.length||0} PROVIDERS</div>
       :m.type==="session_stopped"?<div className="event-line" key={i}>SESSION INTERRUPTED</div>
+      :m.type==="session_error"?<div className="provider-error" role="alert" key={i}><strong>Session ended before completion</strong><p>{m.error}</p></div>
       :m.type==="session_finished"?<div className="event-line" key={i}>ROUND COMPLETE · COUNCIL FINISHED</div>:null)}
     {error&&<div className="provider-error" role="alert">{error}</div>}
   </div>;
@@ -134,7 +136,7 @@ export default function Home() {
   const participants=<section className="side-section"><div className="section-title"><span className="section-label"><Users size={12}/> PARTICIPANTS</span><span>{providers.length}</span></div>{providers.map(p=><div className="participant" key={p.id}><span className="avatar">{p.name.slice(0,1)}</span><div><strong>{p.name}</strong><small>{p.model}</small></div><span className="configured-tag">CONFIGURED</span></div>)}</section>;
   const responseCount=messages.filter(m=>m.type==="message").length;
   const unavailableCount=messages.filter(m=>m.type==="provider_error").length;
-  const report=<section className="side-section"><div className="section-title"><span className="section-label"><Activity size={12}/> SESSION SUMMARY</span></div><div className="insight"><strong>{completed?"Round complete":stopped?"Interrupted":busy?"Discussion in progress":"Awaiting discussion"}</strong><p>{completed||stopped?`${responseCount} model response${responseCount===1?"":"s"} received; ${unavailableCount} provider${unavailableCount===1?"":"s"} unavailable. No consensus is assumed.`:busy?`${responseCount} response${responseCount===1?"":"s"} received so far.`:"Start a council session to see its outcome."}</p></div></section>;
+  const report=<section className="side-section"><div className="section-title"><span className="section-label"><Activity size={12}/> SESSION SUMMARY</span></div><div className="insight"><strong>{completed?"Round complete":streamFailed?"Connection lost":stopped?"Interrupted":busy?"Discussion in progress":"Awaiting discussion"}</strong><p>{completed||stopped||streamFailed?`${responseCount} model response${responseCount===1?"":"s"} received; ${unavailableCount} provider${unavailableCount===1?"":"s"} unavailable. No consensus is assumed.`:busy?`${responseCount} response${responseCount===1?"":"s"} received so far.`:"Start a council session to see its outcome."}</p></div></section>;
   const limits=<section className="side-section"><div className="section-title"><span className="section-label"><ShieldCheck size={12}/> SESSION LIMITS</span></div><div className="metric"><span>Round cap</span><b>{rounds}</b></div><div className="metric"><span>Providers</span><b>{providers.length}/5</b></div><div className="metric"><span>Visible target</span><b>~420 tokens/model</b></div><div className="metric"><span>Provider spend</span><b>Not exposed</b></div><div className="metric"><span>Shared start limit</span><b>6/min · 30/hr</b></div><div className="metric"><span>Saved history</span><b>Device only</b></div></section>;
 
   return <main className="app-shell">
