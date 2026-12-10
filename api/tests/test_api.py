@@ -74,3 +74,26 @@ def test_council_enforces_five_provider_limit(monkeypatch):
     )
     assert response.status_code == 200
     assert observed["provider_count"] == 5
+
+
+def test_capabilities_reject_invalid_gateway_secret(monkeypatch):
+    monkeypatch.setenv("COUNCIL_GATEWAY_SECRET", "expected-secret")
+    response = TestClient(main.app).get("/api/v1/capabilities")
+    assert response.status_code == 401
+
+
+def test_capabilities_accept_valid_gateway_secret(monkeypatch):
+    monkeypatch.setenv("COUNCIL_GATEWAY_SECRET", "expected-secret")
+    monkeypatch.setattr(main, "configured_providers", lambda: [])
+    response = TestClient(main.app).get(
+        "/api/v1/capabilities",
+        headers={"x-council-gateway-key": "expected-secret"},
+    )
+    assert response.status_code == 200
+
+
+def test_gateway_fails_closed_when_required_secret_is_missing(monkeypatch):
+    monkeypatch.delenv("COUNCIL_GATEWAY_SECRET", raising=False)
+    monkeypatch.setenv("REQUIRE_GATEWAY_SECRET", "true")
+    response = TestClient(main.app).get("/api/v1/capabilities")
+    assert response.status_code == 503
