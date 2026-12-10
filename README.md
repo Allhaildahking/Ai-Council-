@@ -10,6 +10,7 @@ AI Council is a multi-model collaboration room. Real models take turns, receive 
 - Shared transcript and sequential model turn-taking across up to five rounds.
 - Debate, open council, research, expert, decision, autonomous and trading-council prompt modes.
 - Server-sent event streaming and a user interrupt control.
+- Private server-to-server gateway authentication for provider-backed endpoints.
 - Per-model output-token limits, round limits and bounded provider retry behaviour.
 - Provider failures are isolated; successful replies remain visible when another provider fails.
 - Device-local session history (up to 30 sessions) for returning to completed discussions.
@@ -58,4 +59,4 @@ GitHub Actions runs the API test suite and the frontend production build on push
 
 ## Deployment
 
-The hosted web client proxies API requests through its own server routes. Configure `API_URL` on the web service and provider credentials / `COUNCIL_PROVIDERS` on the API service. Never put provider secrets in browser-exposed `NEXT_PUBLIC_*` variables.
+The hosted web client proxies API requests through its own server routes. Configure `API_URL` and `COUNCIL_GATEWAY_SECRET` on the web service; configure the same `COUNCIL_GATEWAY_SECRET`, `REQUIRE_GATEWAY_SECRET=true`, provider credentials and `COUNCIL_PROVIDERS` on the API service. Keep the gateway secret server-side only. Never put provider secrets in browser-exposed `NEXT_PUBLIC_*` variables.
