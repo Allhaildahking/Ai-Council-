@@ -77,7 +77,9 @@ async def run_council(
         for provider in providers:
             concise = _is_concise_request(prompt)
             messages = [{"role": "system", "content": _system_prompt(mode, provider["name"], concise)}]
-            messages.extend(transcript)
+            # Round one is intentionally independent: no member can anchor the first replies.
+            # Later rounds receive the full shared transcript and can challenge earlier views.
+            messages.extend(transcript if round_number > 1 else [{"role": "user", "content": prompt}])
             try:
                 content = await complete(provider, messages, max_tokens)
                 if concise:
