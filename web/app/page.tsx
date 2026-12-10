@@ -75,7 +75,13 @@ export default function Home() {
   const [rounds,setRounds]=useState(1);
   const [maxTokens,setMaxTokens]=useState(600);
   const [providerActive,setProviderActive]=useState<Record<string,boolean>>({});
-  const [providerRoles,setProviderRoles]=useState<Record<string,string>>({});\n  const [byokProviders,setByokProviders]=useState<BYOKProvider[]>([]);\n  const [showByok,setShowByok]=useState(false);\n  const [byokVendor,setByokVendor]=useState("groq");\n  const [byokKey,setByokKey]=useState("");\n  const [cloudflareAccount,setCloudflareAccount]=useState("");\n  const [sessionSearch,setSessionSearch]=useState("");
+  const [providerRoles,setProviderRoles]=useState<Record<string,string>>({});
+  const [byokProviders,setByokProviders]=useState<BYOKProvider[]>([]);
+  const [showByok,setShowByok]=useState(false);
+  const [byokVendor,setByokVendor]=useState("groq");
+  const [byokKey,setByokKey]=useState("");
+  const [cloudflareAccount,setCloudflareAccount]=useState("");
+  const [sessionSearch,setSessionSearch]=useState("");
   const [messages,setMessages]=useState<CouncilMessage[]>([]);
   const [providers,setProviders]=useState<Provider[]>([]);
   const [sessions,setSessions]=useState<SavedSession[]>([]);
@@ -161,7 +167,8 @@ export default function Home() {
   function exportHistory(format:"json"|"markdown"){const content=format==="json"?JSON.stringify(sessions,null,2):sessions.map(session=>`# ${session.title}\n\nMode: ${session.mode}\nUpdated: ${session.updatedAt}\n\n${session.messages.filter(m=>m.type==="user_prompt"||m.type==="message").map(m=>m.type==="user_prompt"?`## You\n\n${m.content}`:`## ${m.model_name||"Council"}\n\n${m.content}`).join("\n\n---\n\n")}`).join("\n\n---\n\n");const blob=new Blob([content],{type:format==="json"?"application/json":"text/markdown"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`ai-council-history.${format==="json"?"json":"md"}`;a.click();URL.revokeObjectURL(url);}
   function clearHistory(){if(!window.confirm("Clear all saved Council sessions from this device? Export first if you need a copy."))return;setSessions([]);setCurrentSessionId(null);try{localStorage.removeItem("ai-council:sessions");}catch{}}
   function addByok(){if(!byokKey.trim())return;const defaults:Record<string,{name:string,model:string}>={groq:{name:"GPT OSS 20B via Groq (BYOK)",model:"openai/gpt-oss-20b"},google:{name:"Gemini Flash via Google AI Studio (BYOK)",model:"gemini-3.1-flash-lite"},openrouter:{name:"OpenRouter Free (BYOK)",model:"openrouter/free"},cloudflare:{name:"Llama 3.1 8B via Cloudflare (BYOK)",model:"@cf/meta/llama-3.1-8b-instruct-fast"}};const meta=defaults[byokVendor];if(!meta)return;if(byokVendor==="cloudflare"&&!cloudflareAccount.trim())return;const id=`byok-${byokVendor}-${Date.now()}`;setByokProviders(prev=>[...prev,{id,vendor:byokVendor,name:meta.name,model:meta.model,api_key:byokKey.trim(),account_id:cloudflareAccount.trim()}]);setProviderActive(prev=>({...prev,[id]:true}));setByokKey("");setCloudflareAccount("");setShowByok(false);}
-  function removeByok(id:string){setByokProviders(previous=>previous.filter(p=>p.id!==id));setProviderActive(previous=>{const next={...previous};delete next[id];return next;});}\n  function newSession(){if(busy){abortRef.current?.abort();abortRef.current=null;}setMessages([]);setPrompt("");setActivePrompt("");setError("");setCurrentSessionId(null);setMobileTab("chat");}
+  function removeByok(id:string){setByokProviders(previous=>previous.filter(p=>p.id!==id));setProviderActive(previous=>{const next={...previous};delete next[id];return next;});}
+  function newSession(){if(busy){abortRef.current?.abort();abortRef.current=null;}setMessages([]);setPrompt("");setActivePrompt("");setError("");setCurrentSessionId(null);setMobileTab("chat");}
   function openSession(session:SavedSession){if(busy){abortRef.current?.abort();abortRef.current=null;}setCurrentSessionId(session.id);setActivePrompt(session.prompt||session.title);setPrompt("");setMode(session.mode);setMessages(session.messages);setError("");setMobileTab("chat");}
 
   const feed=<div className="feed" ref={feedRef} onScroll={handleFeedScroll} aria-live="polite" aria-relevant="additions">
