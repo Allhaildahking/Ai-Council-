@@ -13,6 +13,7 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 - Debate, open council, research, expert, decision, autonomous and trading-council prompt modes.
 - Server-sent event streaming and a user interrupt control.
 - Private server-to-server gateway authentication for provider-backed endpoints.
+- Best-effort shared in-process throttle of six council starts per minute and 30 per hour.
 - Per-model output-token limits, round limits and bounded provider retry behaviour.
 - Provider failures are isolated; successful replies remain visible when another provider fails.
 - Device-local session history (up to 30 sessions) for returning to completed discussions.
@@ -23,6 +24,7 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 
 - Session history is stored in the current browser's local storage. It is not cloud-synced, shared between devices, or protected by user authentication.
 - No PostgreSQL/database-backed workspace, accounts, project memory, or OAuth integrations are included in this prototype.
+- The request throttle is process-local and shared by visitors; it is not a durable per-user quota or a replacement for authentication.
 - Provider spend and exact token usage are not consistently exposed by every configured endpoint. The interface does not invent cost figures.
 - The moderator panel reports actual response and provider-failure counts. It does not claim consensus or fabricate a moderator model.
 - The autonomous mode is currently a bounded single council run, not an unrestricted agent loop.
