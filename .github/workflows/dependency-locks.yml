@@ -3,7 +3,7 @@ name: Generate reproducible dependency locks
 on:
   push:
     branches:
-      - hardening/reproducible-dependencies
+      - main
     paths:
       - .github/workflows/dependency-locks.yml
 
