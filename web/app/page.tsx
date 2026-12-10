@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { Activity, ArrowDown, ArrowUpRight, Check, ChevronDown, Menu, MessageSquare, Pause, Plus, Scale, ShieldCheck, Sparkles, Square, Users, X } from "lucide-react";
 
 type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[]; served_model?: string; used_fallback?: boolean };
-type Provider = { id: string; name: string; model: string; vendor?: string };\ntype BYOKProvider = { id: string; vendor: string; name: string; model: string; api_key: string; account_id?: string };
+type Provider = { id: string; name: string; model: string; vendor?: string };
+type BYOKProvider = { id: string; vendor: string; name: string; model: string; api_key: string; account_id?: string };
 type SavedSession = { id: string; title: string; prompt: string; mode: string; updatedAt: string; messages: CouncilMessage[] };
 const STARTER_PROMPTS = ["Stress-test a SaaS business model", "Debate monolith vs. microservices", "Analyze the biggest risks in today’s crypto market"] as const;
 const providerTone = (provider?: Pick<Provider, "id" | "name">) => { const key = `${provider?.id || ""} ${provider?.name || ""}`.toLowerCase(); if (key.includes("groq") || key.includes("gpt") || key.includes("openai")) return "tone-openai"; if (key.includes("gemini") || key.includes("google")) return "tone-google"; if (key.includes("llama") || key.includes("meta") || key.includes("cloudflare")) return "tone-meta"; if (key.includes("muse") || key.includes("openrouter")) return "tone-muse"; return "tone-default"; };
@@ -71,7 +72,8 @@ export default function Home() {
   const [prompt,setPrompt]=useState("");
   const [activePrompt,setActivePrompt]=useState("");
   const [mode,setMode]=useState("open_council");
-  const [rounds,setRounds]=useState(1);\n  const [maxTokens,setMaxTokens]=useState(600);\n  const [providerActive,setProviderActive]=useState<Record<string,boolean>>({});\n  const [providerRoles,setProviderRoles]=useState<Record<string,string>>({});\n  const [byokProviders,setByokProviders]=useState<BYOKProvider[]>([]);\n  const [showByok,setShowByok]=useState(false);\n  const [byokVendor,setByokVendor]=useState("groq");\n  const [byokKey,setByokKey]=useState("");\n  const [cloudflareAccount,setCloudflareAccount]=useState("");\n  const [sessionSearch,setSessionSearch]=useState("");
+  const [rounds,setRounds]=useState(1);
+  const [maxTokens,setMaxTokens]=useState(600);\n  const [providerActive,setProviderActive]=useState<Record<string,boolean>>({});\n  const [providerRoles,setProviderRoles]=useState<Record<string,string>>({});\n  const [byokProviders,setByokProviders]=useState<BYOKProvider[]>([]);\n  const [showByok,setShowByok]=useState(false);\n  const [byokVendor,setByokVendor]=useState("groq");\n  const [byokKey,setByokKey]=useState("");\n  const [cloudflareAccount,setCloudflareAccount]=useState("");\n  const [sessionSearch,setSessionSearch]=useState("");
   const [messages,setMessages]=useState<CouncilMessage[]>([]);
   const [providers,setProviders]=useState<Provider[]>([]);
   const [sessions,setSessions]=useState<SavedSession[]>([]);
@@ -84,7 +86,8 @@ export default function Home() {
   const [mobileTab,setMobileTab]=useState("chat");
   const abortRef=useRef<AbortController|null>(null);
   const feedRef=useRef<HTMLDivElement|null>(null);
-  const activeMode=MODES.find(x=>x[0]===mode)?.[1] || "Open Council";\n  const visibleProviders=[...providers,...byokProviders];\n  const activeProviders=visibleProviders.filter(p=>providerActive[p.id]!==false);
+  const activeMode=MODES.find(x=>x[0]===mode)?.[1] || "Open Council";
+  const visibleProviders=[...providers,...byokProviders];\n  const activeProviders=visibleProviders.filter(p=>providerActive[p.id]!==false);
   const started=messages.some(m=>m.type==="session_started");
   const completed=messages.some(m=>m.type==="session_finished");
   const stopped=messages.some(m=>m.type==="session_stopped");
