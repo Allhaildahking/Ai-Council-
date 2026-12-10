@@ -263,3 +263,28 @@ button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px sol
 .participant-strip{display:flex;align-items:center;gap:8px;overflow-x:auto;padding:9px clamp(14px,3vw,34px);scrollbar-width:none}
 .participant-strip::-webkit-scrollbar{display:none}
 @media(max-width:767px){.participant-strip{padding:7px 9px}}
+
+/* Focused mobile header, composer and round-context fixes */
+.session-bar:not(.session-bar-compact) .session-heading p{color:#9aabc1}
+.round-message-group{max-width:920px;margin:0 auto}
+.round-divider{display:flex;align-items:center;gap:10px;margin:22px 5px 8px;color:#91a7c4;font:9px 'IBM Plex Mono',monospace;letter-spacing:1px}
+.round-divider:before,.round-divider:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,rgba(125,157,196,.25))}
+.round-divider:after{background:linear-gradient(90deg,rgba(125,157,196,.25),transparent)}
+.reply-context{display:inline-flex;align-items:center;margin:12px 0 0 42px;padding:5px 9px;border:1px solid rgba(132,170,218,.13);border-radius:999px;background:#111b2a;color:#93a9c7;font-size:10px}
+.composer-dock{position:relative}
+.jump-live{top:-40px;bottom:auto;right:clamp(14px,4vw,48px);padding:7px 11px}
+@media(max-width:767px){
+ .session-bar:not(.session-bar-compact){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:32px 30px;align-items:center;gap:3px 8px;min-height:76px;height:76px;padding:7px 11px}
+ .session-bar:not(.session-bar-compact) .session-heading{display:contents}
+ .session-bar:not(.session-bar-compact) .eyebrow{display:none}
+ .session-bar:not(.session-bar-compact) h1{grid-column:1;grid-row:1;align-self:center;margin:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .session-bar:not(.session-bar-compact) p{grid-column:2;grid-row:2;align-self:center;justify-self:end;margin:0;padding:6px 9px;border:1px solid var(--line);border-radius:999px;background:#131d2d;font:8px 'IBM Plex Mono',monospace;white-space:nowrap}
+ .session-bar:not(.session-bar-compact) .session-actions{display:contents}
+ .session-bar:not(.session-bar-compact) .inline-mode{grid-column:1;grid-row:2;justify-self:start;width:auto;max-width:155px}
+ .session-bar:not(.session-bar-compact) .btn-quiet{grid-column:2;grid-row:1;justify-self:end;padding:7px 10px;font-size:9px;white-space:nowrap}
+ .session-bar-compact{display:flex}
+ .reply-context{margin-left:2px;font-size:9px}
+ .round-divider{margin:18px 2px 6px}
+ .jump-live{top:-38px;right:12px}
+ .composer-label{padding-right:105px}
+}
