@@ -34,7 +34,7 @@ Set `COUNCIL_PROVIDERS` to a JSON array. Example:
 ]
 ```
 
-The example model IDs are illustrative; confirm current availability and free-tier eligibility in each provider's dashboard. Free access is quota-limited and may change. A provider key does not guarantee that every model is free. The council uses at most five configured providers.
+The example model IDs are illustrative; confirm current availability and free-tier eligibility in each provider's dashboard. Free access is quota-limited and may change. A provider key does not guarantee that every model is free. The council uses at most five configured providers. If a legacy Gemma entry is still present in `COUNCIL_PROVIDERS`, the API exposes that seat as **OpenRouter Free Router** (`openrouter/free`), which dynamically selects an eligible free chat model rather than claiming a fixed model identity.
 
 ## 2. Run the API
 
