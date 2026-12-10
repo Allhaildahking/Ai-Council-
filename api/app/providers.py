@@ -162,15 +162,23 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
                 if response.is_error:
                     if response.status_code == 429:
                         try:
-                            error_body = response.json().get("error") or {}
+                            error_payload = response.json()
+                            error_body = error_payload.get("error") if isinstance(error_payload, dict) else {}
                         except (ValueError, TypeError):
                             error_body = {}
+                        if not isinstance(error_body, dict):
+                            error_body = {}
                         metadata = error_body.get("metadata") or {}
+                        if not isinstance(metadata, dict):
+                            metadata = {}
                         remaining = response.headers.get("X-RateLimit-Remaining")
                         reset = response.headers.get("X-RateLimit-Reset")
                         provider_code = metadata.get("provider_code")
                         if remaining == "0":
-                            detail = "OpenRouter free-tier request quota is exhausted"
+                            detail = (
+                                "OpenRouter request quota is exhausted"
+                                if is_openrouter else "Provider request quota is exhausted"
+                            )
                             if reset:
                                 detail += f" (reset timestamp: {reset})"
                         else:
