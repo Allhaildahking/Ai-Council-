@@ -1,6 +1,6 @@
 # Connect AI models
 
-AI Council supports providers exposing an OpenAI-compatible `/chat/completions` endpoint. Configure multiple providers; each model is called in turn and receives the shared transcript, including earlier members' replies.
+AI Council supports providers exposing an OpenAI-compatible `/chat/completions` endpoint. Configure multiple providers. First-round replies are independent; from round two onward, each model receives the shared transcript, including earlier members' replies.
 
 ## 1. Add provider credentials
 
