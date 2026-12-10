@@ -13,6 +13,28 @@
 - Approval decisions do not execute actions. There are no GitHub, YouTube, deployment, or trading write adapters in this milestone.
 - Auto-Summary can be switched off per Council request. The default is ON for multi-round sessions and OFF for one-round quick checks. The preference is stored locally on the device.
 
+## Approval API contract
+
+Create an approval:
+
+```http
+POST /api/v1/approvals
+Content-Type: application/json
+
+{
+  "action": "github.pull_request.create",
+  "tool_id": "github.pull_request.create",
+  "target": "owner/repository",
+  "parameters": {"head": "feature-branch", "base": "main"},
+  "estimated_cost": "no direct charge expected",
+  "requested_by": "unverified-client"
+}
+```
+
+The response includes an opaque `approval_id`, a one-time `approval_token`, the exact action/target/parameters, status and expiry. Treat the token as a bearer secret; do not put it in URLs, logs, transcripts or analytics.
+
+Verify with `POST /api/v1/approvals/{approval_id}/verify` and body `{"approval_token":"..." }`. Record the user's decision with `POST /api/v1/approvals/{approval_id}/decision` and body `{"approval_token":"...", "decision":"approved"}` (or `rejected`). Decisions are immutable and a second decision attempt is rejected. The action and tool identifiers must match the allowlist.
+
 ## Security and persistence boundary
 
 The current app has no user authentication, per-user authorization, durable database, or encrypted server-side credential vault. Approval IDs and random bearer tokens provide a short-lived capability check, not user identity. The store is process-local and records are lost on restart or when a request reaches another process. Do not use this foundation as a production multi-user approval service until durable storage, authenticated ownership, audit retention, CSRF/origin protections where relevant, and revocation are implemented.
