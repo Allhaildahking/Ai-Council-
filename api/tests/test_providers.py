@@ -230,3 +230,71 @@ def test_openrouter_free_router_caps_reasoning_and_allows_provider_fallbacks(mon
     assert result == "Visible answer."
     assert captured["reasoning"] == {"effort": "minimal", "exclude": True}
     assert captured["provider"] == {"allow_fallbacks": True}
+
+
+def test_configured_provider_keeps_its_seat_local_fallbacks(monkeypatch):
+    monkeypatch.setenv(
+        "COUNCIL_PROVIDERS",
+        '[{"id":"seat-a","name":"Seat A","base_url":"https://provider.example/v1",'
+        '"api_key_env":"TEST_KEY","model":"primary","fallback_models":["backup-a","backup-b"]}]',
+    )
+    monkeypatch.setenv("TEST_KEY", "test-token")
+    configured = providers.configured_providers()
+    assert configured[0]["fallback_models"] == ["backup-a", "backup-b"]
+
+
+def test_complete_uses_fallback_after_model_unavailable(monkeypatch):
+    requests = []
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return None
+
+        async def post(self, url, headers, json):
+            requests.append(json["model"])
+            if json["model"] == "primary":
+                return httpx.Response(410, json={"error": "model retired"})
+            return httpx.Response(200, json={
+                "choices": [{"message": {"content": "Backup answer."}, "finish_reason": "stop"}]
+            })
+
+    monkeypatch.setattr(providers.httpx, "AsyncClient", lambda timeout: FakeClient())
+    provider = {
+        "id": "seat-a", "name": "Seat A", "base_url": "https://provider.example/v1",
+        "api_key": "test-token", "model": "primary", "fallback_models": ["backup"],
+    }
+    result = asyncio.run(providers.complete(provider, [{"role": "user", "content": "Test"}], 420))
+    assert result == "Backup answer."
+    assert requests == ["primary", "backup"]
+    assert provider["served_model"] == "backup"
+    assert provider["used_fallback"] is True
+
+
+def test_complete_does_not_fallback_on_authentication_error(monkeypatch):
+    requests = []
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return None
+
+        async def post(self, url, headers, json):
+            requests.append(json["model"])
+            return httpx.Response(401, json={"error": "unauthorized"})
+
+    monkeypatch.setattr(providers.httpx, "AsyncClient", lambda timeout: FakeClient())
+    provider = {
+        "id": "seat-a", "name": "Seat A", "base_url": "https://provider.example/v1",
+        "api_key": "bad-token", "model": "primary", "fallback_models": ["backup"],
+    }
+    try:
+        asyncio.run(providers.complete(provider, [{"role": "user", "content": "Test"}], 420))
+        assert False, "Expected authentication failure"
+    except RuntimeError as exc:
+        assert "401" in str(exc)
+    assert requests == ["primary"]
