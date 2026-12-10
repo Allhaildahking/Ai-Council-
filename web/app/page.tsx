@@ -155,7 +155,7 @@ export default function Home() {
       const response=await fetch("/api/v1/council",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:requestPrompt,mode,rounds:continuing?1:rounds,round_offset:continuing?previousRound:0,prior_context,max_tokens_per_model:maxTokens,user_providers:byokProviders.filter(p=>providerActive[p.id]!==false).map(({id,vendor,api_key,account_id,model})=>({id,vendor,api_key,account_id:account_id||"",model})),active_provider_ids:activeProviders.map(p=>p.id),provider_roles:providerRoles,pinned_models,auto_summary:autoSummaryEnabled}),signal:controller.signal});
       if(!response.ok){let detail=`Council API returned ${response.status}`;try{const body=await response.json();detail=body.detail||detail;}catch{}throw new Error(detail);}
       if(!response.body) throw new Error("The server did not open a response stream.");
-      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",sawFinished=false;
+      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",sawFinished=false,sawStopped=false;
       const consumeFrame=(frame:string)=>{
         const data=frame.split(/\r?\n/).filter(line=>line.startsWith("data:")).map(line=>line.slice(5).replace(/^ /,"")).join("\n");
         if(!data.trim())return;
@@ -173,8 +173,9 @@ export default function Home() {
       }
       buffer+=decoder.decode();
       if(buffer.trim())consumeFrame(buffer);
-      if(!sawFinished&&!controller.signal.aborted){setMessages(current=>runSequence.current===runId?[...current,{type:"session_error",error:"The response stream closed before the Council sent its completion event. Some responses may be missing; start a new session to retry."}]:current);}
-    } catch(e) { if(runSequence.current===runId){if(e instanceof Error&&e.name==="AbortError"){setMessages(current=>runSequence.current===runId?[...current,{type:"session_stopped"}]:current);} else setError(current=>runSequence.current===runId?(e instanceof Error?e.message:"Unable to reach the Council API."):current);} }
+      if(runSequence.current===runId&&controller.signal.aborted&&!sawFinished&&!sawStopped){sawStopped=true;setMessages(current=>runSequence.current===runId?[...current,{type:"session_stopped"}]:current);}
+      else if(runSequence.current===runId&&!sawFinished&&!controller.signal.aborted){setMessages(current=>runSequence.current===runId?[...current,{type:"session_error",error:"The response stream closed before the Council sent its completion event. Some responses may be missing; start a new session to retry."}]:current);}
+    } catch(e) { if(runSequence.current===runId){if(e instanceof Error&&e.name==="AbortError"){sawStopped=true;setMessages(current=>runSequence.current===runId?[...current,{type:"session_stopped"}]:current);} else setError(current=>runSequence.current===runId?(e instanceof Error?e.message:"Unable to reach the Council API."):current);} }
     finally {if(runSequence.current===runId){setBusy(false);abortRef.current=null;}}
   }
   function stopCouncil(){abortRef.current?.abort();}
