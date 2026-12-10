@@ -187,3 +187,38 @@ def test_reasoning_only_length_response_retries_with_larger_budget(monkeypatch):
     assert len(payloads) == 2
     assert payloads[0]["max_tokens"] == 420
     assert payloads[1]["max_tokens"] == 1260
+
+
+
+def test_openrouter_free_router_caps_reasoning_and_allows_provider_fallbacks(monkeypatch):
+    captured = {}
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return None
+
+        async def post(self, url, headers, json):
+            captured.update(json)
+            return httpx.Response(200, json={
+                "choices": [{"message": {"content": "Visible answer."}, "finish_reason": "stop"}]
+            })
+
+    monkeypatch.setattr(providers.httpx, "AsyncClient", lambda timeout: FakeClient())
+    result = asyncio.run(providers.complete(
+        {
+            "id": "router",
+            "name": "OpenRouter Free Router",
+            "base_url": "https://openrouter.ai/api/v1",
+            "api_key": "test-key",
+            "model": "openrouter/free",
+        },
+        [{"role": "user", "content": "Test"}],
+        420,
+    ))
+
+    assert result == "Visible answer."
+    assert captured["reasoning"] == {"effort": "minimal", "exclude": True}
+    assert captured["provider"] == {"allow_fallbacks": True}
