@@ -210,10 +210,4 @@ async def run_council(
                     "model_name": moderator["name"],
                     "error": f"Session summary unavailable: {str(exc)[:200]}",
                 }
-    elif mode in ("decision", "synthesis"):
-        yield {
-            "type": "provider_error",
-            "model_name": "Council Chair",
-            "error": "Synthesis unavailable because no provider returned a successful response.",
-        }
     yield {"type": "session_finished"}
