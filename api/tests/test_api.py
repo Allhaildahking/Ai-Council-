@@ -222,3 +222,58 @@ def test_active_council_seats_are_capped_at_five_including_byok(monkeypatch):
     )
     assert response.status_code == 200
     assert len(observed["ids"]) == 5
+
+
+def test_follow_up_pins_only_allowlisted_served_model(monkeypatch):
+    observed = {}
+    monkeypatch.setattr(main, "configured_providers", lambda: [{
+        "id": "gemini-seat",
+        "name": "Gemini",
+        "model": "gemini-primary",
+        "fallback_models": ["gemini-backup"],
+    }])
+
+    async def fake_run_council(**kwargs):
+        observed.update(kwargs)
+        yield {"type": "session_started", "models": ["Gemini"]}
+        yield {"type": "session_finished"}
+
+    monkeypatch.setattr(main, "run_council", fake_run_council)
+    response = TestClient(main.app).post(
+        "/api/v1/council",
+        json={
+            "prompt": "Follow-up question",
+            "round_offset": 1,
+            "pinned_models": {
+                "gemini-seat": "gemini-backup",
+                "unknown-seat": "https://attacker.example/model",
+            },
+        },
+    )
+    assert response.status_code == 200
+    provider = observed["providers"][0]
+    assert provider["served_model"] == "gemini-backup"
+    assert provider["used_fallback"] is True
+
+
+def test_follow_up_rejects_unconfigured_pinned_model(monkeypatch):
+    observed = {}
+    monkeypatch.setattr(main, "configured_providers", lambda: [{
+        "id": "gemini-seat",
+        "name": "Gemini",
+        "model": "gemini-primary",
+        "fallback_models": ["gemini-backup"],
+    }])
+
+    async def fake_run_council(**kwargs):
+        observed.update(kwargs)
+        yield {"type": "session_started", "models": ["Gemini"]}
+        yield {"type": "session_finished"}
+
+    monkeypatch.setattr(main, "run_council", fake_run_council)
+    response = TestClient(main.app).post(
+        "/api/v1/council",
+        json={"prompt": "Follow-up", "pinned_models": {"gemini-seat": "https://evil.example/model"}},
+    )
+    assert response.status_code == 200
+    assert "served_model" not in observed["providers"][0]
