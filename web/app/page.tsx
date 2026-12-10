@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Activity, ArrowUpRight, ChevronDown, Menu, MessageSquare, Pause, Plus, Scale, ShieldCheck, Sparkles, Users, X } from "lucide-react";
+import { Activity, ArrowDown, ArrowUpRight, Check, ChevronDown, Command, Menu, MessageSquare, Pause, Plus, Scale, ShieldCheck, Sparkles, Users, X } from "lucide-react";
 
-type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[] };
+type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[]; served_model?: string; used_fallback?: boolean };
 type Provider = { id: string; name: string; model: string };
 type SavedSession = { id: string; title: string; prompt: string; mode: string; updatedAt: string; messages: CouncilMessage[] };
-const MODES = [
+const STARTER_PROMPTS = ["Stress-test a SaaS business model", "Debate monolith vs. microservices", "Analyze the biggest risks in today’s crypto market"] as const;\nconst providerTone = (provider?: Pick<Provider, "id" | "name">) => { const key = `${provider?.id || ""} ${provider?.name || ""}`.toLowerCase(); if (key.includes("groq") || key.includes("gpt") || key.includes("openai")) return "tone-openai"; if (key.includes("gemini") || key.includes("google")) return "tone-google"; if (key.includes("llama") || key.includes("meta") || key.includes("cloudflare")) return "tone-meta"; if (key.includes("muse") || key.includes("openrouter")) return "tone-muse"; return "tone-default"; };\nconst MODES = [
   ["debate", "Debate", "Challenge claims and expose weak assumptions."],
   ["open_council", "Open Council", "Independent views, then constructive replies."],
   ["research", "Research", "Evidence-first analysis; no live web search."],
@@ -74,7 +74,7 @@ export default function Home() {
   const [currentSessionId,setCurrentSessionId]=useState<string|null>(null);
   const [apiReady,setApiReady]=useState(false);
   const [apiLoading,setApiLoading]=useState(true);
-  const [busy,setBusy]=useState(false);
+  const [busy,setBusy]=useState(false);\n  const [submittedPrompt,setSubmittedPrompt]=useState("");\n  const [userScrolledUp,setUserScrolledUp]=useState(false);
   const [error,setError]=useState("");
   const [mobileTab,setMobileTab]=useState("chat");
   const abortRef=useRef<AbortController|null>(null);
@@ -102,14 +102,14 @@ export default function Home() {
       .catch(()=>{if(active){setProviders([]);setApiReady(false);setApiLoading(false);}});
     return ()=>{active=false;abortRef.current?.abort();};
   },[]);
-  useEffect(()=>{feedRef.current?.scrollTo({top:feedRef.current.scrollHeight,behavior:"smooth"});},[messages]);
+  useEffect(()=>{ if(!userScrolledUp) feedRef.current?.scrollTo({top:feedRef.current.scrollHeight,behavior:"smooth"}); },[messages,userScrolledUp]);\n  function handleFeedScroll(){ const node=feedRef.current; if(!node)return; const distance=node.scrollHeight-node.scrollTop-node.clientHeight; setUserScrolledUp(distance>120); }
 
   async function startCouncil() {
     if(!prompt.trim()||busy) return;
     const controller=new AbortController(); abortRef.current=controller;
-    setBusy(true);setError("");setMessages([]);setCurrentSessionId(String(Date.now()));
+    setBusy(true);setError("");setUserScrolledUp(false);setSubmittedPrompt(requestPrompt);setMessages([{type:"user_prompt",content:requestPrompt}]);setCurrentSessionId(String(Date.now()));
     try {
-      const response=await fetch("/api/v1/council",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:prompt.trim(),mode,rounds,max_tokens_per_model:420}),signal:controller.signal});
+      const response=await fetch("/api/v1/council",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:requestPrompt,mode,rounds,max_tokens_per_model:420}),signal:controller.signal});
       if(!response.ok){let detail=`Council API returned ${response.status}`;try{const body=await response.json();detail=body.detail||detail;}catch{}throw new Error(detail);}
       if(!response.body) throw new Error("The server did not open a response stream.");
       const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",sawFinished=false;
@@ -134,13 +134,13 @@ export default function Home() {
     } catch(e) { if(e instanceof Error&&e.name==="AbortError"){if(abortRef.current===controller) setMessages(current=>[...current,{type:"session_stopped"}]);} else setError(e instanceof Error?e.message:"Unable to reach the Council API."); }
     finally {setBusy(false);abortRef.current=null;}
   }
-  function stopCouncil(){abortRef.current?.abort();}
+  function stopCouncil(){abortRef.current?.abort();}\n  function jumpToLive(){setUserScrolledUp(false);feedRef.current?.scrollTo({top:feedRef.current.scrollHeight,behavior:"smooth"});}\n  function chooseStarter(value:string){setPrompt(value);void startCouncil(value);}
   function newSession(){if(busy){abortRef.current?.abort();abortRef.current=null;}setMessages([]);setPrompt("");setError("");setCurrentSessionId(null);setMobileTab("chat");}
   function openSession(session:SavedSession){if(busy){abortRef.current?.abort();abortRef.current=null;}setCurrentSessionId(session.id);setPrompt(session.prompt||session.title);setMode(session.mode);setMessages(session.messages);setError("");setMobileTab("chat");}
 
-  const feed=<div className="feed" ref={feedRef} aria-live="polite" aria-relevant="additions">
-    {messages.length===0&&<div className="empty"><div className="empty-mark"><Scale size={30}/></div><h2>{busy?"Calling the council…":"Put an idea before the council."}</h2><p>{busy?"Waiting for the first model response.":apiLoading?"Connecting to the council API…":providers.length?`${providers.length} configured providers. Round one is independent; later rounds read earlier replies.`:"No providers are configured on the API server yet."}</p></div>}
-    {messages.map((m,i)=>m.type==="message"?<article className="message" key={i}><div className="message-head"><span className="avatar">{(m.model_name||"M").slice(0,1).toUpperCase()}</span><div className="message-identity"><strong>{m.model_name}</strong><small>COUNCIL MEMBER · ROUND {m.round}</small></div><span className="message-tag">RESPONSE</span></div><div className="markdown">{renderMarkdown(m.content||"")}</div></article>
+  const feed=<div className="feed" ref={feedRef} onScroll={handleFeedScroll} aria-live="polite" aria-relevant="additions">
+    {messages.length===0&&<div className="empty"><div className="empty-mark"><Scale size={30}/></div><h2>{busy?"Calling the council…":"Put an idea before the council."}</h2><p>{busy?"Waiting for the first model response.":apiLoading?"Connecting to the council API…":providers.length?`${providers.length} configured providers. Round one is independent; later rounds read earlier replies.`:"No providers are configured on the API server yet."}</p>{!busy&&providers.length>0&&<div className="starter-prompts">{STARTER_PROMPTS.map(item=><button key={item} onClick={()=>chooseStarter(item)}>{item}<ArrowUpRight size={13}/></button>)}</div>}</div>}\n    {messages.map((m,i)=>m.type==="user_prompt"?<article className="user-prompt" key={`prompt-${i}`}><span>You</span><p>{m.content}</p></article>:null)}\n    {busy&&messages.filter(m=>m.type==="message").length===0&&<div className="thinking-row"><span className="thinking-dot"/><span>Waiting for the first model response</span></div>}
+    {messages.map((m,i)=>m.type==="message"?<article className={`message ${m.round&&m.round>1?"threaded":""}`} key={i}><div className="message-head"><span className={`avatar ${providerTone({id:m.model_id||"",name:m.model_name||""})}`}>{(m.model_name||"M").slice(0,1).toUpperCase()}</span><div className="message-identity"><strong>{m.model_name}</strong><small>COUNCIL MEMBER · ROUND {m.round}{m.round&&m.round>1?" · REPLY ROUND":""}</small></div><span className="message-tag">{m.used_fallback?"FALLBACK ROUTE":"RESPONSE"}</span></div><div className="markdown">{renderMarkdown(m.content||"")}</div>{m.used_fallback&&m.served_model&&<div className="served-model">Served by {m.served_model}</div>}</article>
       :m.type==="synthesis"?<article className="message synthesis" key={i}><div className="message-head"><span className="avatar system"><Sparkles size={14}/></span><div className="message-identity"><strong>Draft synthesis</strong><small>COUNCIL CHAIR · {m.model_name}</small></div></div><div className="markdown">{renderMarkdown(m.content||"")}</div></article>
       :m.type==="provider_error"?<article className="provider-error" key={i}><strong>{m.model_name} unavailable</strong><p>{m.error}</p></article>
       :m.type==="session_started"?<div className="event-line" key={i}>SESSION STARTED · {m.models?.length||0} PROVIDERS</div>
@@ -150,7 +150,7 @@ export default function Home() {
     {error&&<div className="provider-error" role="alert">{error}</div>}
   </div>;
 
-  const participants=<section className="side-section"><div className="section-title"><span className="section-label"><Users size={12}/> PARTICIPANTS</span><span>{providers.length}</span></div>{providers.map(p=><div className="participant" key={p.id}><span className="avatar">{p.name.slice(0,1)}</span><div><strong>{p.name}</strong><small>{p.model}</small></div><span className="configured-tag">CONFIGURED</span></div>)}</section>;
+  const participants=<section className="side-section"><div className="section-title"><span className="section-label"><Users size={12}/> PARTICIPANTS</span><span>{providers.length}</span></div>{providers.map(p=><div className="participant" key={p.id}><span className={`avatar ${providerTone(p)}`}>{p.name.slice(0,1)}</span><div><strong>{p.name}</strong><small>{p.model}</small></div><span className="configured-tag">CONFIGURED</span></div>)}</section>;
   const responseCount=messages.filter(m=>m.type==="message").length;
   const unavailableCount=messages.filter(m=>m.type==="provider_error").length;
   const report=<section className="side-section"><div className="section-title"><span className="section-label"><Activity size={12}/> SESSION SUMMARY</span></div><div className="insight"><strong>{completed?"Round complete":streamFailed?"Connection lost":stopped?"Interrupted":busy?"Discussion in progress":"Awaiting discussion"}</strong><p>{completed||stopped||streamFailed?`${responseCount} model response${responseCount===1?"":"s"} received; ${unavailableCount} provider${unavailableCount===1?"":"s"} unavailable. No consensus is assumed.`:busy?`${responseCount} response${responseCount===1?"":"s"} received so far.`:"Start a council session to see its outcome."}</p></div></section>;
@@ -166,14 +166,14 @@ export default function Home() {
         <div className="provider-hub"><div className="rail-label">PROVIDER HUB</div><strong>{providers.length} configured</strong><p>Groq · OpenRouter</p><small>Configured endpoints only</small></div>
       </aside>
       <section className="center-stage">
-        <div className="session-bar"><div><span className="eyebrow">ACTIVE WORKSPACE</span><h1>{started?"Council session":"New council session"}</h1><p>{activeMode.toUpperCase()} MODE · {rounds} ROUND{rounds>1?"S":""} MAX</p></div><div className="session-actions">{busy?<button className="btn-danger" onClick={stopCouncil}><Pause size={13}/> Pause council</button>:<button className="btn-quiet" onClick={newSession}><Plus size={13}/> New session</button>}</div></div>
-        <div className="participant-strip">{providers.map(p=><div className="mini-participant" key={p.id}><span className="avatar">{p.name.slice(0,1)}</span><span>{p.name.replace(" via OpenRouter","").replace(" via Groq","")}</span></div>)}</div>
+        <div className={started||busy?"session-bar session-bar-compact":"session-bar"}><div className="session-heading">{started||busy?<><span className="live-indicator"/><strong>New council session</strong><span className="session-meta">· {activeMode} · Rd {messages.filter(m=>m.type==="message").reduce((n,m)=>Math.max(n,m.round||1),0)||1}/{rounds}</span></>:<><span className="eyebrow">ACTIVE WORKSPACE</span><h1>New council session</h1><p>{activeMode.toUpperCase()} MODE · {rounds} ROUND{rounds>1?"S":""} MAX</p></>}</div><div className="session-actions"><select className="inline-mode" aria-label="Discussion mode" value={mode} onChange={e=>setMode(e.target.value)} disabled={busy}>{MODES.map(m=><option key={m[0]} value={m[0]}>{m[1]}</option>)}</select>{busy?<button className="btn-danger" onClick={stopCouncil}><Pause size={13}/> Interrupt</button>:<button className="btn-quiet" onClick={newSession}><Plus size={13}/> New session</button>}</div></div>
+        <div className="participant-strip">{providers.map(p=><div className="mini-participant" key={p.id}><span className={`avatar ${providerTone(p)}`}>{p.name.slice(0,1)}</span><span>{p.name.replace(" via OpenRouter","").replace(" via Groq","")}</span><Check size={11}/></div>)}</div>
         {feed}
-        <div className="composer-dock"><div className="composer-label">MESSAGE THE COUNCIL <span>420-token target per model</span></div><textarea aria-label="Message the council" value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Ask a question, test an idea, or assign a problem…" rows={3} disabled={busy}/><div className="composer-controls"><div className="round-control"><label>Rounds <select value={rounds} onChange={e=>setRounds(Number(e.target.value))} disabled={busy}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label><span className="mode-current">{activeMode}</span></div>{busy?<button className="btn-danger" onClick={stopCouncil}><X size={13}/> Interrupt</button>:<button className="btn-primary" onClick={startCouncil} disabled={!prompt.trim()||providers.length===0}>Start council <ArrowUpRight size={14}/></button>}</div></div>
+        <div className="composer-dock"><div className="composer-label">MESSAGE THE COUNCIL <span>420-token target per model</span></div><textarea aria-label="Message the council" value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Ask a question, test an idea, or assign a problem…" rows={3} disabled={busy}/><div className="composer-controls"><div className="round-control"><label>Rounds <select value={rounds} onChange={e=>setRounds(Number(e.target.value))} disabled={busy}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label><span className="mode-current">{activeMode}</span></div>{busy?<button className="btn-danger" onClick={stopCouncil}><X size={13}/> Interrupt</button>:<button className="btn-primary" onClick={()=>void startCouncil()} disabled={!prompt.trim()||providers.length===0}>Start council <ArrowUpRight size={14}/></button>}</div></div>
       </section>
       <aside className="right-rail">{participants}{report}{limits}<div className="disclaimer">Live provider availability and free-tier limits can change. Usage costs are not currently exposed by every provider.</div></aside>
     </div>
-    <nav className="mobile-tabs">{[["chat","Council Chat"],["participants","Participants"],["report","Summary"],["limits","Cost / Limits"]].map(([key,label])=><button key={key} className={mobileTab===key?"tab-active":""} onClick={()=>setMobileTab(key)}>{label}</button>)}</nav>
+    <nav className="mobile-tabs">{[["chat","Council Chat",<MessageSquare size={17}/>],["participants","Participants",<Users size={17}/>],["report","Summary",<Activity size={17}/>],["limits","Cost / Limits",<ShieldCheck size={17}/>]].map(([key,label,icon])=><button key={String(key)} className={mobileTab===key?"tab-active":""} onClick={()=>setMobileTab(String(key))}>{icon}<span>{label}</span>{key==="participants"?<small>{providers.length}</small>:key==="limits"?<small>$—</small>:null}</button>)}</nav>
     <div className={mobileTab==="chat"?"mobile-panel mobile-active":"mobile-panel"}>{null}</div>
     {mobileTab!=="chat"&&<div className="mobile-inspector">{mobileTab==="participants"?participants:mobileTab==="report"?report:mobileTab==="limits"?limits:<><section className="side-section"><div className="section-title"><span className="section-label"><MessageSquare size={12}/> RECENT SESSIONS</span></div><button className="new-session" onClick={newSession}><Plus size={14}/> New session</button>{sessions.map(session=><button key={session.id} className="history-item" onClick={()=>openSession(session)}><span>{session.title}</span><small>{new Date(session.updatedAt).toLocaleDateString()}</small></button>)}{sessions.length===0&&<p className="history-empty">Saved sessions on this device will appear here.</p>}</section><section className="side-section"><div className="section-title"><span className="section-label"><ChevronDown size={12}/> DISCUSSION MODE</span></div>{MODES.map(m=><button key={m[0]} className={mode===m[0]?"mode-option selected":"mode-option"} onClick={()=>{setMode(m[0]);setMobileTab("chat");}}><span>{m[1]}</span><small>{m[2]}</small></button>)}</section></>}</div>}
   </main>;
