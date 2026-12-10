@@ -58,8 +58,9 @@ export async function POST(request: NextRequest) {
     return Response.json({ detail: "Council request body is too large." }, { status: 413 });
   }
 
+  const bodyText = new TextDecoder().decode(body);
   try {
-    const parsed = JSON.parse(new TextDecoder().decode(body));
+    const parsed = JSON.parse(bodyText);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return Response.json({ detail: "Council request must be a JSON object." }, { status: 400 });
     }
@@ -84,7 +85,7 @@ export async function POST(request: NextRequest) {
         "accept": request.headers.get("accept") || "text/event-stream",
         ...(process.env.COUNCIL_GATEWAY_SECRET ? { "x-council-gateway-key": process.env.COUNCIL_GATEWAY_SECRET } : {}),
       },
-      body,
+      body: bodyText,
       cache: "no-store",
       signal: request.signal,
     });
