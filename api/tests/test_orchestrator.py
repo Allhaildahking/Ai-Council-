@@ -133,14 +133,14 @@ def test_visible_answer_removes_bracketed_provider_prefix():
 def test_system_prompt_forbids_unverified_runtime_telemetry():
     prompt = orchestrator._system_prompt("open_council", "Model One")
     assert "Never invent or imply access to live system telemetry" in prompt
-    assert "answer naturally and briefly" in prompt
+    assert "answer naturally without fake diagnostics" in prompt
 
 def test_council_personality_is_playful_but_not_cruel():
     prompt = orchestrator._system_prompt("open_council", "Model One")
     assert "sharp-minded siblings sharing one room" in prompt
-    assert "occasionally sarcastic" in prompt
-    assert "must never become a pile-on, bully the user" in prompt
-    assert "Do not force a joke into every answer" in prompt
+    assert "dry sarcasm" in prompt
+    assert "No bullying, slurs, dogpiles" in prompt
+    assert "force a punchline into every paragraph" in prompt
 
 
 
