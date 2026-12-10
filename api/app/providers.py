@@ -234,15 +234,6 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
                     continue
                 raise last_error
 
-        visible_limit = 1680
-        if len(content) > visible_limit:
-            clipped = content[:visible_limit]
-            boundary = max(clipped.rfind(". "), clipped.rfind("? "), clipped.rfind("! "))
-            if boundary >= int(visible_limit * 0.65):
-                clipped = clipped[:boundary + 1]
-            else:
-                clipped = clipped.rsplit(" ", 1)[0].rstrip()
-            content = clipped + "…"
         provider["served_model"] = model
         provider["used_fallback"] = model_index > 0
         return content
