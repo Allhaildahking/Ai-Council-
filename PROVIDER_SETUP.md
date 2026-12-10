@@ -40,7 +40,8 @@ Set `COUNCIL_PROVIDERS` to this JSON array. The Cloudflare URL uses the supporte
     "name": "Llama 3.1 8B via Cloudflare",
     "base_url": "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1",
     "api_key_env": "CLOUDFLARE_API_TOKEN",
-    "model": "@cf/meta/llama-3.1-8b-instruct"
+    "model": "@cf/meta/llama-3.1-8b-instruct-fast",
+    "fallback_models": ["@cf/zai-org/glm-4.7-flash", "@cf/nvidia/nemotron-3-120b-a12b"]
   },
   {
     "id": "sambanova-glm",
@@ -102,6 +103,9 @@ Open `http://localhost:3000`.
 - Later models receive the shared conversation so far.
 - One provider failure does not stop the remaining members.
 - Transient 429 and 5xx responses receive bounded retries.
+- Each seat can define its own ordered `fallback_models` array. The API tries those models only after availability failures (404, 410, 429, 5xx, or transport/timeouts); authentication and request-validation errors do not trigger fallbacks.
+- Each successful message includes `served_model` and `used_fallback` metadata so the UI/API can identify the model that actually answered. Fallbacks remain within that seat and use its configured provider endpoint and credentials.
+- Configure fallback model IDs only after confirming they are supported by that provider and account. A model fallback does not protect against a full provider outage; that requires a separate provider route.
 - Stop button aborts the active request.
 - No configured providers means the session endpoint returns HTTP 503; no fake output is generated.
 - Up to 30 completed or interrupted sessions are saved in the current browser.
