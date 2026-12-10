@@ -18,10 +18,5 @@ jobs:
         with:
           node-version: "22"
       - run: npm install
-      - uses: actions/upload-artifact@v4
-        with:
-          name: web-package-lock
-          path: web/package-lock.json
-          if-no-files-found: error
       - run: npm audit
       - run: npm run build
