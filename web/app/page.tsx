@@ -7,7 +7,9 @@ import { Activity, ArrowDown, ArrowUpRight, Check, ChevronDown, Menu, MessageSqu
 type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[]; served_model?: string; used_fallback?: boolean };
 type Provider = { id: string; name: string; model: string };
 type SavedSession = { id: string; title: string; prompt: string; mode: string; updatedAt: string; messages: CouncilMessage[] };
-const STARTER_PROMPTS = ["Stress-test a SaaS business model", "Debate monolith vs. microservices", "Analyze the biggest risks in today’s crypto market"] as const;\nconst providerTone = (provider?: Pick<Provider, "id" | "name">) => { const key = `${provider?.id || ""} ${provider?.name || ""}`.toLowerCase(); if (key.includes("groq") || key.includes("gpt") || key.includes("openai")) return "tone-openai"; if (key.includes("gemini") || key.includes("google")) return "tone-google"; if (key.includes("llama") || key.includes("meta") || key.includes("cloudflare")) return "tone-meta"; if (key.includes("muse") || key.includes("openrouter")) return "tone-muse"; return "tone-default"; };\nconst MODES = [
+const STARTER_PROMPTS = ["Stress-test a SaaS business model", "Debate monolith vs. microservices", "Analyze the biggest risks in today’s crypto market"] as const;
+const providerTone = (provider?: Pick<Provider, "id" | "name">) => { const key = `${provider?.id || ""} ${provider?.name || ""}`.toLowerCase(); if (key.includes("groq") || key.includes("gpt") || key.includes("openai")) return "tone-openai"; if (key.includes("gemini") || key.includes("google")) return "tone-google"; if (key.includes("llama") || key.includes("meta") || key.includes("cloudflare")) return "tone-meta"; if (key.includes("muse") || key.includes("openrouter")) return "tone-muse"; return "tone-default"; };
+const MODES = [
   ["debate", "Debate", "Challenge claims and expose weak assumptions."],
   ["open_council", "Open Council", "Independent views, then constructive replies."],
   ["research", "Research", "Evidence-first analysis; no live web search."],
