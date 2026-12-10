@@ -46,6 +46,12 @@ def configured_providers() -> list[dict[str, Any]]:
     except json.JSONDecodeError:
         return []
     ready = []
+    try:
+        configured_fallbacks = json.loads(os.getenv("COUNCIL_FALLBACKS", "{}"))
+    except json.JSONDecodeError:
+        configured_fallbacks = {}
+    if not isinstance(configured_fallbacks, dict):
+        configured_fallbacks = {}
     if not isinstance(entries, list):
         return ready
     for index, item in enumerate(entries):
@@ -81,9 +87,11 @@ def configured_providers() -> list[dict[str, Any]]:
                 "api_key": key,
                 "model": model,
                 "fallback_models": [
-                    value.strip() for value in item.get("fallback_models", [])
+                    value.strip() for value in (
+                        item.get("fallback_models", configured_fallbacks.get(str(item.get("id", f"model-{index + 1}")), []))
+                    )
                     if isinstance(value, str) and value.strip() and value.strip() != model
-                ] if isinstance(item.get("fallback_models", []), list) else [],
+                ] if isinstance(item.get("fallback_models", configured_fallbacks.get(str(item.get("id", f"model-{index + 1}")), [])), list) else [],
             })
     return ready
 
