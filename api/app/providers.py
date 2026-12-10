@@ -111,28 +111,53 @@ async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max
     }
     if model == "meta/muse-ember-1.1:free":
         payload["reasoning"] = {"effort": "minimal", "exclude": True}
+    elif model == "openai/gpt-oss-20b" and not is_openrouter:
+        # Groq documents low effort for GPT-OSS; hide internal reasoning and
+        # reserve the completion budget for the answer users can actually read.
+        payload["reasoning_effort"] = "low"
+        payload["include_reasoning"] = False
+
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-        response = None
-        for attempt in range(3):
-            response = await client.post(url, headers=headers, json=payload)
-            if response.status_code == 429 or response.status_code >= 500:
-                delay = _retry_delay(response, attempt)
-                if delay is not None and attempt < 2:
-                    await asyncio.sleep(delay)
-                    continue
-            break
-        if response is None or response.is_error:
-            status = response.status_code if response is not None else "unknown"
-            if status == 429:
-                raise RuntimeError("Provider rate-limited; retry later or use another council member")
-            raise RuntimeError(f"Provider HTTP {status}; provider unavailable")
+        async def send(request_payload: dict[str, Any]) -> httpx.Response:
+            response = None
+            for attempt in range(3):
+                response = await client.post(url, headers=headers, json=request_payload)
+                if response.status_code == 429 or response.status_code >= 500:
+                    delay = _retry_delay(response, attempt)
+                    if delay is not None and attempt < 2:
+                        await asyncio.sleep(delay)
+                        continue
+                break
+            if response is None:
+                raise RuntimeError("Provider returned no HTTP response")
+            if response.is_error:
+                if response.status_code == 429:
+                    raise RuntimeError("Provider rate-limited; retry later or use another council member")
+                raise RuntimeError(f"Provider HTTP {response.status_code}; provider unavailable")
+            return response
+
+        response = await send(payload)
         data = response.json()
-    choices = data.get("choices") or []
-    if not choices:
-        raise RuntimeError("Provider returned no completion choices")
-    choice = choices[0]
-    message = choice.get("message") or {}
-    content = _visible_text(message.get("content"))
+        choices = data.get("choices") or []
+        if not choices:
+            raise RuntimeError("Provider returned no completion choices")
+        choice = choices[0]
+        message = choice.get("message") or {}
+        content = _visible_text(message.get("content"))
+
+        # Reasoning tokens share the completion cap on many providers. A model
+        # that spends the whole cap thinking can return finish_reason=length
+        # with no answer. Retry that one case once with a larger, bounded cap.
+        if not content and choice.get("finish_reason") == "length":
+            retry_payload = dict(payload)
+            retry_payload["max_tokens"] = min(max(request_tokens * 3, 1200), 2400)
+            response = await send(retry_payload)
+            data = response.json()
+            choices = data.get("choices") or []
+            choice = choices[0] if choices else {}
+            message = choice.get("message") or {}
+            content = _visible_text(message.get("content"))
+
     if not content:
         finish_reason = choice.get("finish_reason", "unknown")
         message_fields = ",".join(sorted(message.keys())) or "none"
