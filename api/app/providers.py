@@ -53,10 +53,17 @@ def configured_providers() -> list[dict[str, Any]]:
         key = os.getenv(str(item.get("api_key_env", "")), "")
         base_url = str(item.get("base_url", "")).rstrip("/")
         model = str(item.get("model", "")).strip()
+        name = str(item.get("name", item.get("id", f"Model {index + 1}")))
+        # Gemma's free OpenRouter route has repeatedly returned 429s in this
+        # deployment. Keep the configured seat, but route it to a distinct,
+        # currently listed free model instead of exposing a dead participant.
+        if "gemma" in model.lower() or "gemma" in name.lower():
+            model = "particle-ai/particle-1:free"
+            name = "Particle-1 via OpenRouter"
         if key and base_url and model:
             ready.append({
                 "id": str(item.get("id", f"model-{index + 1}")),
-                "name": str(item.get("name", item.get("id", f"Model {index + 1}"))),
+                "name": name,
                 "base_url": base_url,
                 "api_key": key,
                 "model": model,
