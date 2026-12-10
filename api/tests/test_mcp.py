@@ -174,3 +174,23 @@ def test_mcp_gateway_authentication_is_enforced(monkeypatch):
         },
     )
     assert response.status_code == 200
+
+
+def test_mcp_unknown_tool_returns_jsonrpc_invalid_params_error():
+    response = mcp_request(
+        "tools/call",
+        {"name": "github.repository.read", "arguments": {"owner": "example", "repository": "repo"}},
+        name="github.repository.read",
+    )
+    assert response.status_code == 200
+    assert response.json()["error"]["code"] == -32602
+
+
+def test_mcp_tool_call_result_uses_current_complete_result_shape():
+    response = mcp_request(
+        "tools/call",
+        {"name": "council.integrations.list", "arguments": {}},
+        name="council.integrations.list",
+    )
+    assert response.status_code == 200
+    assert response.json()["result"]["resultType"] == "complete"
