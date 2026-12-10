@@ -13,5 +13,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r api/requirements-dev.txt
+      - run: pip install pip-audit
+      - run: pip-audit -r api/requirements-dev.txt
       - run: pytest -q
         working-directory: api
