@@ -44,7 +44,7 @@ def _concise_visible_answer(content: str, speaker: str) -> str:
     if answer.startswith(("-", "*", "•")):
         answer = answer[1:].lstrip()
     # A concise request means one sentence, not a short essay with a verdict.
-    match = re.search(r"[.!?](?=\\s|$)", answer)
+    match = re.search(r"[.!?](?=\s|$)", answer)
     if match:
         answer = answer[:match.end()]
     return answer.strip()
