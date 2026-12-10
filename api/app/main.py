@@ -1,7 +1,8 @@
 import json
 import os
+import secrets
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -21,6 +22,18 @@ app.add_middleware(
 
 COUNCIL_MODES = ["debate", "open_council", "research", "expert", "decision", "autonomous", "trading_council"]
 
+
+def require_gateway(request: Request):
+    expected = os.getenv("COUNCIL_GATEWAY_SECRET", "").strip()
+    required = os.getenv("REQUIRE_GATEWAY_SECRET", "false").lower() == "true"
+    supplied = request.headers.get("x-council-gateway-key", "")
+    if not expected:
+        if required:
+            raise HTTPException(status_code=503, detail="Council gateway authentication is not configured.")
+        return
+    if not secrets.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Invalid gateway credentials.")
+
 class CouncilRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=12000)
     # roundtable and synthesis remain accepted for backwards compatibility.
@@ -33,7 +46,7 @@ async def health():
     return {"status": "ok", "service": "ai-council-api"}
 
 @app.get("/api/v1/capabilities")
-async def capabilities():
+async def capabilities(_: None = Depends(require_gateway)):
     providers = configured_providers()[:5]
     return {
         "modes": COUNCIL_MODES,
@@ -42,7 +55,7 @@ async def capabilities():
     }
 
 @app.post("/api/v1/council")
-async def council(request: CouncilRequest):
+async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
     providers = configured_providers()[:5]
     if not providers:
         raise HTTPException(status_code=503, detail="No providers configured. Add COUNCIL_PROVIDERS and the referenced API keys.")
