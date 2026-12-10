@@ -44,10 +44,10 @@ Set `COUNCIL_PROVIDERS` to this JSON array. The Cloudflare URL uses the supporte
   },
   {
     "id": "sambanova-glm",
-    "name": "GLM-5.3 via SambaNova",
+    "name": "GPT OSS 120B via SambaNova",
     "base_url": "https://api.sambanova.ai/v1",
     "api_key_env": "SAMBANOVA_API_KEY",
-    "model": "GLM-5.3"
+    "model": "gpt-oss-120b"
   },
   {
     "id": "openrouter-muse-ember",
