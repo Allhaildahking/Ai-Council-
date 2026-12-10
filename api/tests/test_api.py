@@ -433,3 +433,13 @@ def test_every_approval_action_is_declared_in_disabled_tool_manifest():
     declared = {tool["id"] for tool in list_tools()}
     assert set(ACTION_TOOL_IDS.values()).issubset(declared)
     assert all(tool["enabled"] is False for tool in list_tools())
+
+
+def test_youtube_manifest_uses_operation_specific_oauth_scopes():
+    from app.tool_registry import list_tools
+
+    tools = {tool["id"]: tool for tool in list_tools()}
+    assert tools["youtube.video.upload"]["permissions"] == ["youtube.upload"]
+    assert tools["youtube.thumbnail.set"]["permissions"] == ["youtube.upload"]
+    assert tools["youtube.video.publish"]["permissions"] == ["youtube.force-ssl"]
+    assert tools["youtube.playlist.add"]["permissions"] == ["youtube"]
