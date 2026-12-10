@@ -200,6 +200,8 @@ async def run_council(
                     "round": round_number,
                     "model_id": moderator["id"],
                     "model_name": moderator["name"],
+                    "served_model": moderator.get("served_model", moderator.get("model")),
+                    "used_fallback": bool(moderator.get("used_fallback", False)),
                     "content": summary_content,
                 }
             except Exception as exc:
