@@ -80,7 +80,14 @@ export default function Home() {
   const completed=messages.some(m=>m.type==="session_finished");
 
   useEffect(()=>{
-    try { const saved=localStorage.getItem("ai-council:sessions"); if(saved){ const parsed=JSON.parse(saved); if(Array.isArray(parsed)) setSessions(parsed.slice(0,30)); } } catch { localStorage.removeItem("ai-council:sessions"); }\n  },[]);\n  useEffect(()=>{\n    if(!messages.some(m=>m.type==="session_finished"||m.type==="session_stopped")||!prompt.trim()) return;\n    const id=currentSessionId||String(Date.now());\n    const entry:SavedSession={id,title:prompt.trim().slice(0,72),mode,updatedAt:new Date().toISOString(),messages};\n    setSessions(previous=>{const next=[entry,...previous.filter(item=>item.id!==id)].slice(0,30); try{localStorage.setItem("ai-council:sessions",JSON.stringify(next));}catch{} return next;});\n    if(!currentSessionId) setCurrentSessionId(id);\n  },[messages,prompt,mode,currentSessionId]);\n  useEffect(()=>{\n    let active=true;\n    fetch("/api/v1/capabilities").then(async r=>{if(!r.ok) throw new Error("API unavailable"); return r.json();})
+    try { const saved=localStorage.getItem("ai-council:sessions"); if(saved){ const parsed=JSON.parse(saved); if(Array.isArray(parsed)) setSessions(parsed.slice(0,30)); } } catch { localStorage.removeItem("ai-council:sessions"); }
+  },[]);
+  useEffect(()=>{\n    if(!messages.some(m=>m.type==="session_finished"||m.type==="session_stopped")||!prompt.trim()) return;
+    const id=currentSessionId||String(Date.now());\n    const entry:SavedSession={id,title:prompt.trim().slice(0,72),mode,updatedAt:new Date().toISOString(),messages};
+    setSessions(previous=>{const next=[entry,...previous.filter(item=>item.id!==id)].slice(0,30); try{localStorage.setItem("ai-council:sessions",JSON.stringify(next));}catch{} return next;});
+    if(!currentSessionId) setCurrentSessionId(id);
+  },[messages,prompt,mode,currentSessionId]);
+  useEffect(()=>{\n    let active=true;\n    fetch("/api/v1/capabilities").then(async r=>{if(!r.ok) throw new Error("API unavailable"); return r.json();})
       .then(data=>{if(active){setProviders(data.providers||[]);setApiReady(true);}})
       .catch(()=>{if(active){setProviders([]);setApiReady(false);}});
     return ()=>{active=false;abortRef.current?.abort();};
@@ -101,7 +108,8 @@ export default function Home() {
     finally {setBusy(false);abortRef.current=null;}
   }
   function stopCouncil(){abortRef.current?.abort();}
-  function newSession(){if(busy)stopCouncil();setMessages([]);setPrompt("");setError("");setCurrentSessionId(null);setMobileTab("chat");}\n  function openSession(session:SavedSession){if(busy)stopCouncil();setCurrentSessionId(session.id);setPrompt(session.title);setMode(session.mode);setMessages(session.messages);setError("");setMobileTab("chat");}
+  function newSession(){if(busy)stopCouncil();setMessages([]);setPrompt("");setError("");setCurrentSessionId(null);setMobileTab("chat");}
+  function openSession(session:SavedSession){if(busy)stopCouncil();setCurrentSessionId(session.id);setPrompt(session.title);setMode(session.mode);setMessages(session.messages);setError("");setMobileTab("chat");}
 
   const feed=<div className="feed" ref={feedRef}>
     {messages.length===0&&<div className="empty"><div className="empty-mark"><Scale size={30}/></div><h2>{busy?"Calling the council…":"Put an idea before the council."}</h2><p>{busy?"Waiting for the first model response.":`${providers.length} configured providers. Real responses only; no simulated participants.`}</p></div>}
