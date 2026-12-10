@@ -113,7 +113,7 @@ Open `http://localhost:3000`.
 - Configure fallback model IDs only after confirming they are supported by that provider and account. A model fallback does not protect against a full provider outage; that requires a separate provider route.
 - Stop button aborts the active request.
 - No configured providers means the session endpoint returns HTTP 503; no fake output is generated.
-- Up to 30 completed or interrupted sessions are saved in the current browser. Export JSON or Markdown before clearing local history.\n- Participants can be muted and assigned roles; active/role preferences are saved locally. BYOK supports Groq, Google AI Studio, OpenRouter and Cloudflare Workers AI. Browser-to-local Ollama is not implemented in the hosted build.
+- Up to 30 completed or interrupted sessions are saved in the current browser. Export JSON or Markdown before clearing local history. Export JSON or Markdown before clearing local history.\n- Participants can be muted and assigned roles; active/role preferences are saved locally. BYOK supports Groq, Google AI Studio, OpenRouter and Cloudflare Workers AI. Browser-to-local Ollama is not implemented in the hosted build.
 
 ## Security, quotas and limitations
 
@@ -121,5 +121,5 @@ Open `http://localhost:3000`.
 - Never put provider or gateway secrets in `NEXT_PUBLIC_*` variables.
 - Do not commit `.env` files.
 - Free-tier limits vary by provider, model, account and region; review dashboards before use.
-- The prototype supports up to five providers, a five-round limit and per-model request bounds. Exact provider spend is not available consistently, so billing enforcement and dollar-denominated estimates are not provided.
-- Session history is local to the browser. There is no user account, cloud sync or shared project workspace yet.
+- The prototype supports up to five active providers total (hosted plus BYOK), a five-round limit and per-model request bounds. Exact provider spend is not available consistently, so billing enforcement and dollar-denominated estimates are not provided.
+- Session history is local to the browser. Participant active/role preferences are also local. There is no user account, cloud sync or shared project workspace yet.\n- BYOK currently supports Groq, Google AI Studio, OpenRouter and Cloudflare Workers AI. BYOK keys are held in tab memory, sent to the API over HTTPS with requests, and never persisted in localStorage. Browser-to-local Ollama is not available in the hosted build because the hosted API cannot reach the user’s device localhost.
