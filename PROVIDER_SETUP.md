@@ -112,7 +112,8 @@ Open `http://localhost:3000`.
 - Configure fallback model IDs only after confirming they are supported by that provider and account. A model fallback does not protect against a full provider outage; that requires a separate provider route.
 - Stop button aborts the active request.
 - No configured providers means the session endpoint returns HTTP 503; no fake output is generated.
-- Up to 30 completed or interrupted sessions are saved in the current browser. Export JSON or Markdown before clearing local history. Export JSON or Markdown before clearing local history.\n- Participants can be muted and assigned roles; active/role preferences are saved locally. BYOK supports Groq, Google AI Studio, OpenRouter and Cloudflare Workers AI. Browser-to-local Ollama is not implemented in the hosted build.
+- Up to 30 completed or interrupted sessions are saved in the current browser. Export JSON or Markdown before clearing local history.
+- Participants can be muted and assigned roles; active/role preferences are saved locally. BYOK supports Groq, Google AI Studio, OpenRouter and Cloudflare Workers AI. Browser-to-local Ollama is not implemented in the hosted build.
 
 ## Security, quotas and limitations
 
