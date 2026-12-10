@@ -99,117 +99,139 @@ def _visible_text(content: Any) -> str:
 
 
 async def complete(provider: dict[str, Any], messages: list[dict[str, str]], max_tokens: int) -> str:
-    url = f"{provider['base_url']}/chat/completions"
-    is_openrouter = "openrouter.ai" in provider["base_url"]
-    model = provider["model"]
-    request_tokens = max_tokens
-    if model == "recursive/flint-v1.1:free":
-        # Flint consumes internal reasoning tokens; reserve headroom while
-        # its system prompt keeps the visible answer concise.
-        request_tokens = max(max_tokens, 6000)
-    headers = {
-        "Authorization": f"Bearer {provider['api_key']}",
-        "Content-Type": "application/json",
-    }
-    if is_openrouter:
-        headers["HTTP-Referer"] = "https://ai-council-web-a46k.onrender.com"
-        headers["X-Title"] = "AI Council"
-    payload = {
-        "model": model,
-        "messages": messages,
-        "max_tokens": request_tokens,
-        "temperature": 0.5,
-    }
-    if is_openrouter:
-        payload["provider"] = {"allow_fallbacks": True}
-    if model in ("meta/muse-ember-1.1:free", "openrouter/free"):
-        payload["reasoning"] = {"effort": "minimal", "exclude": True}
-    elif model == "openai/gpt-oss-20b" and not is_openrouter:
-        # Groq documents low effort for GPT-OSS; hide internal reasoning and
-        # reserve the completion budget for the answer users can actually read.
-        payload["reasoning_effort"] = "low"
-        payload["include_reasoning"] = False
+    """Complete a council turn, trying seat-local fallback models only on availability failures."""
+    models = [str(provider.get("model", "")).strip()]
+    models.extend(
+        model for model in provider.get("fallback_models", [])
+        if isinstance(model, str) and model.strip() and model.strip() not in models
+    )
+    if not models[0]:
+        raise RuntimeError("Provider has no configured model")
 
-    async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-        async def send(request_payload: dict[str, Any]) -> httpx.Response:
-            response = None
-            for attempt in range(3):
-                response = await client.post(url, headers=headers, json=request_payload)
-                if response.status_code == 429 or response.status_code >= 500:
-                    delay = _retry_delay(response, attempt)
-                    if delay is not None and attempt < 2:
-                        await asyncio.sleep(delay)
-                        continue
-                break
-            if response is None:
-                raise RuntimeError("Provider returned no HTTP response")
-            if response.is_error:
-                if response.status_code == 429:
-                    try:
-                        error_body = response.json().get("error") or {}
-                    except (ValueError, TypeError):
-                        error_body = {}
-                    metadata = error_body.get("metadata") or {}
-                    remaining = response.headers.get("X-RateLimit-Remaining")
-                    reset = response.headers.get("X-RateLimit-Reset")
-                    provider_code = metadata.get("provider_code")
-                    if remaining == "0":
-                        detail = "OpenRouter free-tier request quota is exhausted"
-                        if reset:
-                            detail += f" (reset timestamp: {reset})"
-                    else:
-                        detail = "Provider rate-limited or temporarily out of capacity"
-                        if provider_code:
-                            detail += f" ({provider_code})"
-                        retry_after = response.headers.get("Retry-After")
-                        if retry_after:
-                            detail += f"; retry after {retry_after}"
-                    raise RuntimeError(detail)
-                raise RuntimeError(f"Provider HTTP {response.status_code}; provider unavailable")
-            return response
+    last_error: Exception | None = None
+    for model_index, model in enumerate(models):
+        url = f"{provider['base_url']}/chat/completions"
+        is_openrouter = "openrouter.ai" in provider["base_url"]
+        request_tokens = max_tokens
+        if model == "recursive/flint-v1.1:free":
+            request_tokens = max(max_tokens, 6000)
 
-        response = await send(payload)
-        data = response.json()
-        choices = data.get("choices") or []
-        if not choices:
-            raise RuntimeError("Provider returned no completion choices")
-        choice = choices[0]
-        message = choice.get("message") or {}
-        content = _visible_text(message.get("content"))
+        headers = {
+            "Authorization": f"Bearer {provider['api_key']}",
+            "Content-Type": "application/json",
+        }
+        if is_openrouter:
+            headers["HTTP-Referer"] = "https://ai-council-web-a46k.onrender.com"
+            headers["X-Title"] = "AI Council"
 
-        # Reasoning tokens share the completion cap on many providers. A model
-        # that spends the whole cap thinking can return finish_reason=length
-        # with no answer. Retry that one case once with a larger, bounded cap.
-        if not content and choice.get("finish_reason") == "length":
-            retry_payload = dict(payload)
-            retry_payload["max_tokens"] = min(max(request_tokens * 3, 1200), 2400)
-            response = await send(retry_payload)
-            data = response.json()
-            choices = data.get("choices") or []
-            choice = choices[0] if choices else {}
-            message = choice.get("message") or {}
-            content = _visible_text(message.get("content"))
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "max_tokens": request_tokens,
+            "temperature": 0.5,
+        }
+        if is_openrouter:
+            payload["provider"] = {"allow_fallbacks": True}
+        if model in ("meta/muse-ember-1.1:free", "openrouter/free"):
+            payload["reasoning"] = {"effort": "minimal", "exclude": True}
+        elif model == "openai/gpt-oss-20b" and not is_openrouter:
+            payload["reasoning_effort"] = "low"
+            payload["include_reasoning"] = False
 
-    if not content:
-        finish_reason = choice.get("finish_reason", "unknown")
-        message_fields = ",".join(sorted(message.keys())) or "none"
-        usage = data.get("usage") or {}
-        completion_tokens = usage.get("completion_tokens", "unknown")
-        reasoning_tokens = (usage.get("completion_tokens_details") or {}).get("reasoning_tokens", "unknown")
-        raise RuntimeError(
-            "Provider returned no user-visible text "
-            f"(finish_reason={finish_reason}, message_fields={message_fields}, "
-            f"completion_tokens={completion_tokens}, reasoning_tokens={reasoning_tokens})"
-        )
-    # Flint's reasoning budget is intentionally larger than its visible answer budget.
-    # Clamp rendered text so every provider stays close to the same user-facing limit.
-    visible_limit = 1680  # conservative ~420-token character budget
-    if len(content) > visible_limit:
-        clipped = content[:visible_limit]
-        boundary = max(clipped.rfind(". "), clipped.rfind("? "), clipped.rfind("! "))
-        if boundary >= int(visible_limit * 0.65):
-            clipped = clipped[:boundary + 1]
-        else:
-            clipped = clipped.rsplit(" ", 1)[0].rstrip()
-        content = clipped + "…"
-    return content
+        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
+            async def send(request_payload: dict[str, Any]) -> httpx.Response:
+                response = None
+                for attempt in range(3):
+                    response = await client.post(url, headers=headers, json=request_payload)
+                    if response.status_code == 429 or response.status_code >= 500:
+                        delay = _retry_delay(response, attempt)
+                        if delay is not None and attempt < 2:
+                            await asyncio.sleep(delay)
+                            continue
+                    break
+                if response is None:
+                    raise RuntimeError("Provider returned no HTTP response")
+                if response.is_error:
+                    if response.status_code == 429:
+                        try:
+                            error_body = response.json().get("error") or {}
+                        except (ValueError, TypeError):
+                            error_body = {}
+                        metadata = error_body.get("metadata") or {}
+                        remaining = response.headers.get("X-RateLimit-Remaining")
+                        reset = response.headers.get("X-RateLimit-Reset")
+                        provider_code = metadata.get("provider_code")
+                        if remaining == "0":
+                            detail = "OpenRouter free-tier request quota is exhausted"
+                            if reset:
+                                detail += f" (reset timestamp: {reset})"
+                        else:
+                            detail = "Provider rate-limited or temporarily out of capacity"
+                            if provider_code:
+                                detail += f" ({provider_code})"
+                            retry_after = response.headers.get("Retry-After")
+                            if retry_after:
+                                detail += f"; retry after {retry_after}"
+                        raise RuntimeError(f"Provider HTTP 429; {detail}")
+                    raise RuntimeError(f"Provider HTTP {response.status_code}; provider unavailable")
+                return response
+
+            try:
+                response = await send(payload)
+                data = response.json()
+                choices = data.get("choices") or []
+                if not choices:
+                    raise RuntimeError("Provider returned no completion choices")
+                choice = choices[0]
+                message = choice.get("message") or {}
+                content = _visible_text(message.get("content"))
+
+                if not content and choice.get("finish_reason") == "length":
+                    retry_payload = dict(payload)
+                    retry_payload["max_tokens"] = min(max(request_tokens * 3, 1200), 2400)
+                    response = await send(retry_payload)
+                    data = response.json()
+                    choices = data.get("choices") or []
+                    choice = choices[0] if choices else {}
+                    message = choice.get("message") or {}
+                    content = _visible_text(message.get("content"))
+
+                if not content:
+                    finish_reason = choice.get("finish_reason", "unknown")
+                    message_fields = ",".join(sorted(message.keys())) or "none"
+                    usage = data.get("usage") or {}
+                    completion_tokens = usage.get("completion_tokens", "unknown")
+                    reasoning_tokens = (usage.get("completion_tokens_details") or {}).get("reasoning_tokens", "unknown")
+                    raise RuntimeError(
+                        "Provider returned no user-visible text "
+                        f"(finish_reason={finish_reason}, message_fields={message_fields}, "
+                        f"completion_tokens={completion_tokens}, reasoning_tokens={reasoning_tokens})"
+                    )
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                last_error = exc
+                retryable = True
+            except Exception as exc:
+                last_error = exc
+                status_match = re.search(r"Provider HTTP (\d{3})", str(exc))
+                status = int(status_match.group(1)) if status_match else None
+                retryable = status in (404, 410, 429) or (status is not None and status >= 500)
+
+            if last_error is not None:
+                if retryable and model_index < len(models) - 1:
+                    continue
+                raise last_error
+
+        visible_limit = 1680
+        if len(content) > visible_limit:
+            clipped = content[:visible_limit]
+            boundary = max(clipped.rfind(". "), clipped.rfind("? "), clipped.rfind("! "))
+            if boundary >= int(visible_limit * 0.65):
+                clipped = clipped[:boundary + 1]
+            else:
+                clipped = clipped.rsplit(" ", 1)[0].rstrip()
+            content = clipped + "…"
+        provider["served_model"] = model
+        provider["used_fallback"] = model_index > 0
+        return content
+
+    raise last_error or RuntimeError("All configured provider models failed")
