@@ -172,7 +172,7 @@ export default function Home() {
       buffer+=decoder.decode();
       if(buffer.trim())consumeFrame(buffer);
       if(!sawFinished&&!controller.signal.aborted){setMessages(current=>runSequence.current===runId?[...current,{type:"session_error",error:"The response stream closed before the Council sent its completion event. Some responses may be missing; start a new session to retry."}]:current);}
-    } catch(e) { if(runSequence.current===runId){if(e instanceof Error&&e.name==="AbortError"){setMessages(current=>[...current,{type:"session_stopped"}]);} else setError(e instanceof Error?e.message:"Unable to reach the Council API.");} }
+    } catch(e) { if(runSequence.current===runId){if(e instanceof Error&&e.name==="AbortError"){setMessages(current=>runSequence.current===runId?[...current,{type:"session_stopped"}]:current);} else setError(current=>runSequence.current===runId?(e instanceof Error?e.message:"Unable to reach the Council API."):current);} }
     finally {if(runSequence.current===runId){setBusy(false);abortRef.current=null;}}
   }
   function stopCouncil(){abortRef.current?.abort();}
