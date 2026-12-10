@@ -17,8 +17,13 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 - Per-model output-token limits, round limits and bounded provider retry behaviour.
 - Provider failures are isolated; successful replies remain visible when another provider fails.
 - Device-local session history (up to 30 sessions) for returning to completed discussions.
-- Responsive dark workspace with participant, session-summary and usage-limit panels.
+- Responsive dark workspace with participant, session-summary and session-control panels.
+- Initial disabled tool capability manifest and short-lived approval-record foundation; no external tool execution or durable approvals yet.
 - API tests and a separate frontend production-build workflow.
+
+## Development and release policy
+
+AI Council is being built before its commercial model is decided. Subscription tiers, product pricing and free-versus-paid feature boundaries are intentionally deferred until the project is feature-complete and public-release planning begins. During development, prefer no-cost provider options where practical and never add a paid dependency or automatic paid fallback without explicit approval. Provider-level quotas and charges remain controlled by each provider.
 
 ## Important boundaries
 
@@ -28,7 +33,7 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 - Provider spend and exact token usage are not consistently exposed by every configured endpoint. The interface does not invent cost figures.
 - The moderator panel reports actual response and provider-failure counts. It does not claim consensus or fabricate a moderator model.
 - The autonomous mode is currently a bounded single council run, not an unrestricted agent loop.
-- Live model availability, free-tier access, quotas and rate limits depend on the external providers and can change.
+- Live model availability, provider access terms, quotas and rate limits depend on the external providers and can change.
 
 ## Run locally
 

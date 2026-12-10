@@ -1,5 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-:root{color-scheme:dark;--bg:#101010;--rail:#171717;--surface:#1d1d1d;--surface-2:#242424;--line:#303030;--line-soft:#262626;--text:#ececec;--muted:#a1a1a1;--subtle:#737373;--accent:#d6d6d6;--green:#75b798;--red:#e28c8c;--amber:#d7b779}
+:root{color-scheme:dark;--bg:#0B0F17;--rail:#0e1420;--surface:#131926;--surface-2:#1C2536;--line:rgba(255,255,255,.08);--line-soft:rgba(255,255,255,.055);--text:#edf2fa;--muted:#9aa8bb;--subtle:#718096;--accent:#dce7f6;--green:#54c49a;--red:#ed9292;--amber:#d7b779}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;height:100%;background:var(--bg);color:var(--text);font-family:'DM Sans',Arial,sans-serif}
 body{overflow:hidden}
@@ -159,7 +159,7 @@ button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px sol
 
 
 /* Council workspace polish */
-:root{--bg:#0B0F17;--rail:#0e1420;--surface:#131926;--surface-2:#1C2536;--line:rgba(255,255,255,.08);--line-soft:rgba(255,255,255,.055);--text:#edf2fa;--muted:#9aa8bb;--subtle:#718096;--accent:#dce7f6;--green:#54c49a;--red:#ed9292;--amber:#d7b779}
+
 .global-header{background:#0d1320;border-color:var(--line-soft)}
 .brand-mark{border-color:rgba(255,255,255,.1);background:#131c2b;color:#dbe8f8}
 .connection,.budget-pill{border-color:var(--line);background:#111a29}
@@ -211,7 +211,7 @@ button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px sol
 .thinking-row{max-width:920px;margin:22px auto;padding:8px 2px;display:flex;align-items:center;gap:10px;color:#91a0b5;font-size:11px}
 .thinking-dot,.live-indicator{width:7px;height:7px;border-radius:50%;background:#69c9a6;box-shadow:0 0 0 0 rgba(105,201,166,.5);animation:council-pulse 1.6s infinite}
 @keyframes council-pulse{70%{box-shadow:0 0 0 7px rgba(105,201,166,0)}100%{box-shadow:0 0 0 0 rgba(105,201,166,0)}}
-.session-bar-compact{min-height:46px;height:46px;position:sticky;top:0;z-index:3;padding:0 clamp(14px,3vw,34px);background:rgba(11,15,23,.96);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.session-bar-compact{min-height:46px;height:46px;position:sticky;top:0;z-index:3;padding:0 clamp(14px,3vw,34px);background:#0B0F17;border-bottom:1px solid var(--line)}
 .session-heading{display:flex;align-items:center;gap:9px;min-width:0}
 .session-heading>strong{font-size:11px;font-weight:600;white-space:nowrap}
 .session-meta{font:9px 'IBM Plex Mono',monospace;color:#8795aa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -342,7 +342,7 @@ button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px sol
 .summary-markdown{font-size:10px;line-height:1.5;color:#c4d0e0}
 .summary-markdown h3{font-size:10px;margin:8px 0 3px;color:#dce8f7}
 .summary-markdown p{margin:3px 0 7px}
-.round-summary{background:rgba(20,34,52,.35);border:1px solid rgba(120,160,205,.12);border-radius:12px;padding:14px;margin:14px auto}
+.round-summary{background:#141e2d;border:1px solid rgba(120,160,205,.12);border-radius:12px;padding:14px;margin:14px auto}
 @media(max-width:767px){
  .composer-label{padding-right:0}
  .composer-label span{font-size:8px;letter-spacing:0}

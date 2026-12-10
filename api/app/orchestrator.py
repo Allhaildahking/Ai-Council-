@@ -92,12 +92,13 @@ def _system_prompt(
     concise: bool = False,
     round_number: int = 1,
     total_rounds: int = 1,
+    max_tokens: int = 600,
 ) -> str:
     response_shape = (
         "The user explicitly requested a concise answer. Return exactly one short sentence. "
         "No bullets, headings, speaker labels, explanation, or verdict."
         if concise else
-        "Keep the visible answer within roughly 600 tokens and 3–4 short paragraphs. Be dense, specific, and readable; use short paragraphs or bullets only when useful. Always finish the final sentence cleanly; never stop mid-sentence, mid-list item, or mid-word. If space is limited, shorten the analysis rather than leaving an unfinished thought."
+        f"Keep the visible answer within roughly {max_tokens} tokens and 3–4 short paragraphs. Be dense, specific, and readable; use short paragraphs or bullets only when useful. Always finish the final sentence cleanly; never stop mid-sentence, mid-list item, or mid-word. If space is limited, shorten the analysis rather than leaving an unfinished thought."
     )
     return (
         f"You are {speaker}, one independent member of an AI Council. Answer the user's actual question. "
@@ -144,7 +145,7 @@ async def run_council(
             concise = _is_concise_request(prompt)
             messages = [{
                 "role": "system",
-                "content": _system_prompt(mode, provider["name"], concise, round_number, total_rounds) + f"\n\nYour assigned council role is {provider.get('role', 'Generalist')}. Apply that perspective without pretending to hold credentials or experiences you do not have.",
+                "content": _system_prompt(mode, provider["name"], concise, round_number, total_rounds, max_tokens) + f"\n\nYour assigned council role is {provider.get('role', 'Generalist')}. Apply that perspective without pretending to hold credentials or experiences you do not have.",
             }]
             # Round one is independent; later rounds see the shared room transcript.
             messages.extend(transcript if (round_number > 1 or prior_context) else [{"role": "user", "content": prompt}])

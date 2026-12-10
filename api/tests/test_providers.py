@@ -344,3 +344,50 @@ def test_complete_pins_successful_fallback_on_follow_up_request(monkeypatch):
     assert second == "Pinned answer."
     assert requests == ["backup"]
     assert provider["used_fallback"] is True
+
+
+def test_configured_provider_preserves_explicit_gemma_model_identity(monkeypatch):
+    monkeypatch.setenv(
+        "COUNCIL_PROVIDERS",
+        '[{"id":"gemma-seat","name":"Gemma 4 via OpenRouter","base_url":"https://openrouter.ai/api/v1",'
+        '"api_key_env":"TEST_KEY","model":"google/gemma-3-27b-it:free"}]',
+    )
+    monkeypatch.setenv("TEST_KEY", "test-token")
+    configured = providers.configured_providers()
+    assert configured[0]["name"] == "Gemma 4 via OpenRouter"
+    assert configured[0]["model"] == "google/gemma-3-27b-it:free"
+
+
+def test_non_openrouter_quota_error_is_not_mislabeled(monkeypatch):
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return None
+
+        async def post(self, url, headers, json):
+            return httpx.Response(
+                429,
+                headers={"X-RateLimit-Remaining": "0"},
+                json={"error": "quota exhausted"},
+            )
+
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr(providers.httpx, "AsyncClient", lambda timeout: FakeClient())
+    monkeypatch.setattr(providers.asyncio, "sleep", no_sleep)
+    provider = {
+        "id": "seat-a",
+        "name": "Seat A",
+        "base_url": "https://provider.example/v1",
+        "api_key": "test-token",
+        "model": "primary",
+    }
+    try:
+        asyncio.run(providers.complete(provider, [{"role": "user", "content": "Test"}], 300))
+        assert False, "Expected quota failure"
+    except RuntimeError as exc:
+        assert "Provider request quota is exhausted" in str(exc)
+        assert "OpenRouter" not in str(exc)

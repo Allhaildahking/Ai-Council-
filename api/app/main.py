@@ -5,7 +5,7 @@ import secrets
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.approvals import ApprovalError, approval_store
 from app.orchestrator import run_council
@@ -49,6 +49,15 @@ class CouncilRequest(BaseModel):
     provider_roles: dict[str, str] = Field(default_factory=dict)
     pinned_models: dict[str, str] = Field(default_factory=dict)
     auto_summary: bool = Field(default=True)
+
+    @field_validator("prompt")
+    @classmethod
+    def prompt_must_not_be_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Prompt must contain non-whitespace text.")
+        return cleaned
+
 
 class ApprovalCreateRequest(BaseModel):
     action: str = Field(min_length=1, max_length=80)
