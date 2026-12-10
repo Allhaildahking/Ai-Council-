@@ -62,8 +62,6 @@ class ApprovalDecisionRequest(BaseModel):
     approval_token: str = Field(min_length=20, max_length=160)
     decision: str = Field(pattern="^(approved|rejected)$")
 
-class ApprovalLookupRequest(BaseModel):
-    approval_token: str = Field(min_length=20, max_length=160)
 
 @app.get("/health")
 async def health():
@@ -93,10 +91,10 @@ async def create_approval(request: ApprovalCreateRequest, _: None = Depends(requ
     except ApprovalError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-@app.get("/api/v1/approvals/{approval_id}")
-async def get_approval(approval_id: str, approval_token: str, _: None = Depends(require_gateway)):
+@app.post("/api/v1/approvals/{approval_id}/verify")
+async def get_approval(approval_id: str, request: ApprovalDecisionRequest, _: None = Depends(require_gateway)):
     try:
-        return approval_store.get(approval_id, approval_token)
+        return approval_store.get(approval_id, request.approval_token)
     except ApprovalError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
