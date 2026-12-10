@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Activity, ArrowDown, ArrowUpRight, Check, ChevronDown, Command, Menu, MessageSquare, Pause, Plus, Scale, ShieldCheck, Sparkles, Users, X } from "lucide-react";
+import { Activity, ArrowDown, ArrowUpRight, Check, ChevronDown, Menu, MessageSquare, Pause, Plus, Scale, ShieldCheck, Sparkles, Users, X } from "lucide-react";
 
 type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[]; served_model?: string; used_fallback?: boolean };
 type Provider = { id: string; name: string; model: string };
@@ -108,7 +108,7 @@ export default function Home() {
     const requestPrompt=(overridePrompt??prompt).trim();
     if(!requestPrompt||busy) return;
     const controller=new AbortController(); abortRef.current=controller;
-    setBusy(true);setError("");setUserScrolledUp(false);setSubmittedPrompt(requestPrompt);setMessages([{type:"user_prompt",content:requestPrompt}]);setCurrentSessionId(String(Date.now()));
+    setBusy(true);setError("");setUserScrolledUp(false);setMessages([{type:"user_prompt",content:requestPrompt}]);setCurrentSessionId(String(Date.now()));
     try {
       const response=await fetch("/api/v1/council",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:requestPrompt,mode,rounds,max_tokens_per_model:420}),signal:controller.signal});
       if(!response.ok){let detail=`Council API returned ${response.status}`;try{const body=await response.json();detail=body.detail||detail;}catch{}throw new Error(detail);}
@@ -172,7 +172,7 @@ export default function Home() {
         <div className="participant-strip">{providers.map(p=><div className="mini-participant" key={p.id}><span className={`avatar ${providerTone(p)}`}>{p.name.slice(0,1)}</span><span>{p.name.replace(" via OpenRouter","").replace(" via Groq","")}</span><Check size={11}/></div>)}</div>
         {feed}
         {userScrolledUp&&<button className="jump-live" onClick={jumpToLive}><ArrowDown size={13}/> Jump to live</button>}
-        <div className="composer-dock"><div className="composer-label">MESSAGE THE COUNCIL <span>420-token target per model</span></div><textarea aria-label="Message the council" value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Ask a question, test an idea, or assign a problem…" rows={3} disabled={busy}/><div className="composer-controls"><div className="round-control"><label>Rounds <select value={rounds} onChange={e=>setRounds(Number(e.target.value))} disabled={busy}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label><span className="mode-current">{activeMode}</span></div>{busy?<button className="btn-danger" onClick={stopCouncil}><X size={13}/> Interrupt</button>:<button className="btn-primary" onClick={()=>void startCouncil()} disabled={!prompt.trim()||providers.length===0}>Start council <ArrowUpRight size={14}/></button>}</div></div>
+        <div className="composer-dock"><div className="composer-label">MESSAGE THE COUNCIL <span>420-token target per model</span></div><textarea aria-label="Message the council" value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Ask a question, test an idea, or assign a problem…" rows={2} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();void startCouncil();}}} onInput={e=>{e.currentTarget.style.height="auto";e.currentTarget.style.height=Math.min(e.currentTarget.scrollHeight,170)+"px";}} disabled={busy}/><div className="composer-controls"><div className="round-control"><label>Rounds <select value={rounds} onChange={e=>setRounds(Number(e.target.value))} disabled={busy}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label><span className="mode-current">{activeMode}</span></div>{busy?<button className="btn-danger" onClick={stopCouncil}><X size={13}/> Interrupt</button>:<button className="btn-primary" onClick={()=>void startCouncil()} disabled={!prompt.trim()||providers.length===0}>Start council <ArrowUpRight size={14}/></button>}</div></div>
       </section>
       <aside className="right-rail">{participants}{report}{limits}<div className="disclaimer">Live provider availability and free-tier limits can change. Usage costs are not currently exposed by every provider.</div></aside>
     </div>
