@@ -82,12 +82,15 @@ export default function Home() {
   useEffect(()=>{
     try { const saved=localStorage.getItem("ai-council:sessions"); if(saved){ const parsed=JSON.parse(saved); if(Array.isArray(parsed)) setSessions(parsed.slice(0,30)); } } catch { localStorage.removeItem("ai-council:sessions"); }
   },[]);
-  useEffect(()=>{\n    if(!messages.some(m=>m.type==="session_finished"||m.type==="session_stopped")||!prompt.trim()) return;
-    const id=currentSessionId||String(Date.now());\n    const entry:SavedSession={id,title:prompt.trim().slice(0,72),mode,updatedAt:new Date().toISOString(),messages};
+  useEffect(()=>{
+    if(!messages.some(m=>m.type==="session_finished"||m.type==="session_stopped")||!prompt.trim()) return;
+    const id=currentSessionId||String(Date.now());
+    const entry:SavedSession={id,title:prompt.trim().slice(0,72),mode,updatedAt:new Date().toISOString(),messages};
     setSessions(previous=>{const next=[entry,...previous.filter(item=>item.id!==id)].slice(0,30); try{localStorage.setItem("ai-council:sessions",JSON.stringify(next));}catch{} return next;});
     if(!currentSessionId) setCurrentSessionId(id);
   },[messages,prompt,mode,currentSessionId]);
-  useEffect(()=>{\n    let active=true;\n    fetch("/api/v1/capabilities").then(async r=>{if(!r.ok) throw new Error("API unavailable"); return r.json();})
+  useEffect(()=>{
+    let active=true;\n    fetch("/api/v1/capabilities").then(async r=>{if(!r.ok) throw new Error("API unavailable"); return r.json();})
       .then(data=>{if(active){setProviders(data.providers||[]);setApiReady(true);}})
       .catch(()=>{if(active){setProviders([]);setApiReady(false);}});
     return ()=>{active=false;abortRef.current?.abort();};
