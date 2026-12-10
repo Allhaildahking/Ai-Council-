@@ -51,6 +51,7 @@ def _success(request_id: Any, result: dict[str, Any]) -> dict[str, Any]:
 def _tool_result(request_id: Any, value: Any) -> dict[str, Any]:
     rendered = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     return _success(request_id, {
+        "resultType": "complete",
         "content": [{"type": "text", "text": rendered}],
         "structuredContent": value,
         "isError": False,
@@ -86,6 +87,10 @@ def handle_mcp_request(
     if not isinstance(meta, dict):
         return _error(request_id, -32600, "Request metadata is required."), 400
     requested_version = meta.get("io.modelcontextprotocol/protocolVersion")
+    if not isinstance(meta.get("io.modelcontextprotocol/clientInfo"), dict) or not isinstance(
+        meta.get("io.modelcontextprotocol/clientCapabilities"), dict
+    ):
+        return _error(request_id, -32600, "Client metadata is incomplete."), 400
     if not protocol_header or protocol_header != requested_version:
         return _error(request_id, -32020, "HeaderMismatch", {"header": "MCP-Protocol-Version"}), 400
     if requested_version != PROTOCOL_VERSION:
@@ -129,6 +134,7 @@ def handle_mcp_request(
             return _error(request_id, -32020, "HeaderMismatch", {"header": "Mcp-Name"}), 400
         if not isinstance(arguments, dict) or arguments:
             return _success(request_id, {
+                "resultType": "complete",
                 "content": [{"type": "text", "text": "This read-only tool accepts no arguments."}],
                 "isError": True,
             }), 200
@@ -158,9 +164,6 @@ def handle_mcp_request(
                 "enabled_count": sum(1 for item in safe_integrations if item["enabled"]),
             }), 200
 
-        return _success(request_id, {
-            "content": [{"type": "text", "text": f"Unknown tool: {name}"}],
-            "isError": True,
-        }), 200
+        return _error(request_id, -32602, f"Unknown tool: {name}"), 200
 
     return _error(request_id, -32601, "Method not found"), 404
