@@ -9,7 +9,7 @@ TOOL_MANIFEST: list[dict[str, Any]] = [
     {
         "id": "github.repository.read",
         "provider": "github",
-        "auth_type": "oauth",
+        "auth_type": "github_app_installation",
         "permissions": ["metadata:read", "contents:read"],
         "cost_class": "byok_or_connected_account",
         "data_types": ["repository_metadata", "source_code"],
