@@ -6,6 +6,7 @@ import { Activity, ArrowUpRight, ChevronDown, Coins, Menu, MessageSquare, Pause,
 
 type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[] };
 type Provider = { id: string; name: string; model: string };
+type SavedSession = { id: string; title: string; mode: string; updatedAt: string; messages: CouncilMessage[] };
 const MODES = [
   ["debate", "Debate", "Challenge claims and expose weak assumptions."],
   ["open_council", "Open Council", "Independent views, then constructive replies."],
@@ -66,6 +67,8 @@ export default function Home() {
   const [rounds,setRounds]=useState(1);
   const [messages,setMessages]=useState<CouncilMessage[]>([]);
   const [providers,setProviders]=useState<Provider[]>([]);
+  const [sessions,setSessions]=useState<SavedSession[]>([]);
+  const [currentSessionId,setCurrentSessionId]=useState<string|null>(null);
   const [apiReady,setApiReady]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -76,9 +79,7 @@ export default function Home() {
   const started=messages.some(m=>m.type==="session_started");
   const completed=messages.some(m=>m.type==="session_finished");
 
-  useEffect(()=>{
-    let active=true;
-    fetch("/api/v1/capabilities").then(async r=>{if(!r.ok) throw new Error("API unavailable"); return r.json();})
+  useEffect(()=>{\n    try { const saved=localStorage.getItem("ai-council:sessions"); if(saved){ const parsed=JSON.parse(saved); if(Array.isArray(parsed)) setSessions(parsed.slice(0,30)); } } catch { localStorage.removeItem("ai-council:sessions"); }\n  },[]);\n  useEffect(()=>{\n    if(!messages.some(m=>m.type==="session_finished"||m.type==="session_stopped")||!prompt.trim()) return;\n    const id=currentSessionId||String(Date.now());\n    const entry:SavedSession={id,title:prompt.trim().slice(0,72),mode,updatedAt:new Date().toISOString(),messages};\n    setSessions(previous=>{const next=[entry,...previous.filter(item=>item.id!==id)].slice(0,30); try{localStorage.setItem("ai-council:sessions",JSON.stringify(next));}catch{} return next;});\n    if(!currentSessionId) setCurrentSessionId(id);\n  },[messages,prompt,mode,currentSessionId]);\n  useEffect(()=>{\n    let active=true;\n    fetch("/api/v1/capabilities").then(async r=>{if(!r.ok) throw new Error("API unavailable"); return r.json();})
       .then(data=>{if(active){setProviders(data.providers||[]);setApiReady(true);}})
       .catch(()=>{if(active){setProviders([]);setApiReady(false);}});
     return ()=>{active=false;abortRef.current?.abort();};
@@ -88,7 +89,7 @@ export default function Home() {
   async function startCouncil() {
     if(!prompt.trim()||busy) return;
     const controller=new AbortController(); abortRef.current=controller;
-    setBusy(true);setError("");setMessages([]);
+    setBusy(true);setError("");setMessages([]);setCurrentSessionId(String(Date.now()));
     try {
       const response=await fetch("/api/v1/council",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:prompt.trim(),mode,rounds,max_tokens_per_model:420}),signal:controller.signal});
       if(!response.ok){let detail=`Council API returned ${response.status}`;try{const body=await response.json();detail=body.detail||detail;}catch{}throw new Error(detail);}
@@ -99,10 +100,10 @@ export default function Home() {
     finally {setBusy(false);abortRef.current=null;}
   }
   function stopCouncil(){abortRef.current?.abort();}
-  function newSession(){if(busy)stopCouncil();setMessages([]);setPrompt("");setError("");setMobileTab("chat");}
+  function newSession(){if(busy)stopCouncil();setMessages([]);setPrompt("");setError("");setCurrentSessionId(null);setMobileTab("chat");}\n  function openSession(session:SavedSession){if(busy)stopCouncil();setCurrentSessionId(session.id);setPrompt(session.title);setMode(session.mode);setMessages(session.messages);setError("");setMobileTab("chat");}
 
   const feed=<div className="feed" ref={feedRef}>
-    {messages.length===0&&<div className="empty"><div className="empty-mark"><Scale size={30}/></div><h2>{busy?"Calling the council…":"Put an idea before the council."}</h2><p>{busy?"Waiting for the first model response.":"Five configured providers. Real responses only; no simulated participants."}</p></div>}
+    {messages.length===0&&<div className="empty"><div className="empty-mark"><Scale size={30}/></div><h2>{busy?"Calling the council…":"Put an idea before the council."}</h2><p>{busy?"Waiting for the first model response.":`${providers.length} configured providers. Real responses only; no simulated participants.`}</p></div>}
     {messages.map((m,i)=>m.type==="message"?<article className="message" key={i}><div className="message-head"><span className="avatar">{(m.model_name||"M").slice(0,1).toUpperCase()}</span><div className="message-identity"><strong>{m.model_name}</strong><small>COUNCIL MEMBER · ROUND {m.round}</small></div><span className="message-tag">RESPONSE</span></div><div className="markdown">{renderMarkdown(m.content||"")}</div></article>
       :m.type==="synthesis"?<article className="message synthesis" key={i}><div className="message-head"><span className="avatar system"><Sparkles size={14}/></span><div className="message-identity"><strong>Draft synthesis</strong><small>COUNCIL CHAIR · {m.model_name}</small></div></div><div className="markdown">{renderMarkdown(m.content||"")}</div></article>
       :m.type==="provider_error"?<article className="provider-error" key={i}><strong>{m.model_name} unavailable</strong><p>{m.error}</p></article>
@@ -112,16 +113,16 @@ export default function Home() {
     {error&&<div className="provider-error">{error}</div>}
   </div>;
 
-  const participants=<section className="side-section"><div className="section-title"><span className="section-label"><Users size={12}/> PARTICIPANTS</span><span>{providers.length}</span></div>{providers.map(p=><div className="participant" key={p.id}><span className="avatar">{p.name.slice(0,1)}</span><div><strong>{p.name}</strong><small>{p.model}</small></div><i className="online-dot"/></div>)}</section>;
-  const report=<section className="side-section"><div className="section-title"><span className="section-label"><Activity size={12}/> MODERATOR REPORT</span></div><div className="insight"><strong>{completed?"Session complete":"Awaiting discussion"}</strong><p>{completed?"Review the model responses above. No consensus score is fabricated.":"A moderator report will be available when a dedicated moderator is configured."}</p></div></section>;
-  const limits=<section className="side-section"><div className="section-title"><span className="section-label"><ShieldCheck size={12}/> SESSION LIMITS</span></div><div className="metric"><span>Round cap</span><b>{rounds}</b></div><div className="metric"><span>Providers</span><b>{providers.length}/5</b></div><div className="metric"><span>Response cap</span><b>420 tokens/model</b></div><div className="metric"><span>Spend</span><b>Not reported by providers</b></div></section>;
+  const participants=<section className="side-section"><div className="section-title"><span className="section-label"><Users size={12}/> PARTICIPANTS</span><span>{providers.length}</span></div>{providers.map(p=><div className="participant" key={p.id}><span className="avatar">{p.name.slice(0,1)}</span><div><strong>{p.name}</strong><small>{p.model}</small></div><span className="configured-tag">READY</span></div>)}</section>;
+  const responseCount=messages.filter(m=>m.type==="message").length;\n  const unavailableCount=messages.filter(m=>m.type==="provider_error").length;\n  const report=<section className="side-section"><div className="section-title"><span className="section-label"><Activity size={12}/> SESSION SUMMARY</span></div><div className="insight"><strong>{completed?"Round complete":busy?"Discussion in progress":"Awaiting discussion"}</strong><p>{completed?`${responseCount} model response${responseCount===1?"":"s"} received; ${unavailableCount} provider${unavailableCount===1?"":"s"} unavailable. No consensus is assumed.`:busy?`${responseCount} response${responseCount===1?"":"s"} received so far.`:"Start a council session to see its outcome."}</p></div></section>;
+  const limits=<section className="side-section"><div className="section-title"><span className="section-label"><ShieldCheck size={12}/> SESSION LIMITS</span></div><div className="metric"><span>Round cap</span><b>{rounds}</b></div><div className="metric"><span>Providers</span><b>{providers.length}/5</b></div><div className="metric"><span>Response cap</span><b>420 tokens/model</b></div><div className="metric"><span>Provider spend</span><b>Not exposed</b></div><div className="metric"><span>Saved history</span><b>Device only</b></div></section>;
 
   return <main className="app-shell">
     <header className="global-header"><button className="mobile-menu" onClick={()=>setMobileTab("sessions")} aria-label="Open sessions"><Menu size={17}/></button><div className="brand-mark"><Scale size={17}/></div><div className="brand-copy"><strong>AI COUNCIL</strong><small>MULTI-MODEL COLLABORATIVE INTELLIGENCE</small></div><div className="header-spacer"/><div className={apiReady?"connection connected":"connection"}><i/> {apiReady?"PROVIDERS CONNECTED":"API OFFLINE"}</div><div className="budget-pill">FREE-FIRST <span>·</span> USAGE VARIES</div></header>
     <div className="workspace-grid">
       <aside className="left-rail">
         <button className="new-session" onClick={newSession}><Plus size={14}/> New Council Session</button>
-        <div className="rail-label">MY COUNCILS</div><div className="session-item active"><i/> <span>Current session</span><small>{started?"LIVE":"NEW"}</small></div>
+        <div className="rail-label">RECENT SESSIONS <span className="history-local">ON THIS DEVICE</span></div><div className={messages.length?"session-item active":"session-item"}><i/> <span>{prompt.trim()?prompt.trim().slice(0,28):"New council session"}</span><small>{started?"LIVE":completed?"DONE":"NEW"}</small></div>{sessions.map(session=><button key={session.id} className="history-item" onClick={()=>openSession(session)} title={session.title}><span>{session.title}</span><small>{new Date(session.updatedAt).toLocaleDateString()}</small></button>)}{sessions.length===0&&<p className="history-empty">Completed sessions will appear here. History is saved on this device.</p>}
         <div className="rail-label mode-label">DISCUSSION MODE</div><div className="mode-list">{MODES.map(m=><button key={m[0]} className={mode===m[0]?"mode-option selected":"mode-option"} onClick={()=>setMode(m[0])} disabled={busy}><span>{m[1]}</span><small>{m[2]}</small></button>)}</div>
         <div className="provider-hub"><div className="rail-label">PROVIDER HUB</div><strong>{providers.length} connected</strong><p>Groq · OpenRouter</p><small>Configured endpoints only</small></div>
       </aside>
