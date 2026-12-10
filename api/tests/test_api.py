@@ -443,3 +443,12 @@ def test_youtube_manifest_uses_operation_specific_oauth_scopes():
     assert tools["youtube.thumbnail.set"]["permissions"] == ["youtube.upload"]
     assert tools["youtube.video.publish"]["permissions"] == ["youtube.force-ssl"]
     assert tools["youtube.playlist.add"]["permissions"] == ["youtube"]
+
+
+def test_council_request_rejects_whitespace_only_prompt():
+    from pydantic import ValidationError
+    from app.main import CouncilRequest
+
+    with pytest.raises(ValidationError):
+        CouncilRequest(prompt="   ")
+    assert CouncilRequest(prompt="  Explain this clearly  ").prompt == "Explain this clearly"
