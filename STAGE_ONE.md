@@ -15,13 +15,14 @@ Stage One is the usable multi-model council prototype. It proves that several re
 - [x] Preserve reasoning headroom for the configured Flint provider while constraining visible output.
 - [x] Enforce request validation, provider-count limits, round limits and per-model output targets.
 - [x] Protect provider-backed API routes with a server-only gateway secret in the hosted deployment.
+- [x] Add a conservative shared in-process council-start throttle.
 - [x] Save and reopen up to 30 completed or interrupted sessions in the current browser.
 - [x] Present provider availability, actual response counts and honest usage limitations without inventing spend or consensus.
 - [x] Provide a responsive, flat dark workspace and automated API/frontend build checks.
 
 ## Stage One boundaries
 
-The session archive is browser-local. It is not cloud persistence, cross-device sync or a private account workspace. There is no database configured for this application, and the app has no user authentication. The hosted web API routes are public; gateway authentication prevents direct calls to the provider API, but it is not a substitute for end-user authentication or a shared rate-limit service.
+The session archive is browser-local. It is not cloud persistence, cross-device sync or a private account workspace. There is no database configured for this application, and the app has no user authentication. The hosted web API routes are public and use a process-local shared throttle (six starts per minute and 30 per hour). Gateway authentication prevents direct calls to the provider API, but this throttle is not a durable per-user quota or a substitute for end-user authentication and a shared rate-limit service.
 
 Provider token usage and billing data are not consistently available across the configured endpoints. The app enforces request-size, provider-count, round and output targets, but it does not claim to provide a dollar-denominated spend ceiling.
 
