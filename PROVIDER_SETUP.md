@@ -13,7 +13,7 @@ Add provider credentials to the API service environment. Never commit keys or pa
 | `CLOUDFLARE_API_TOKEN` | Cloudflare Workers AI |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier |
 | `SAMBANOVA_API_KEY` | SambaNova Cloud |
-| `OPENROUTER_API_KEY` | OpenRouter (optional fifth-seat fallback) |
+| `OPENROUTER_API_KEY` | OpenRouter |
 
 ## 2. Configure the five seats
 
@@ -128,5 +128,5 @@ Open `http://localhost:3000`.
 - Never put provider or gateway secrets in `NEXT_PUBLIC_*` variables.
 - Do not commit `.env` files.
 - Free-tier limits vary by provider, model, account and region; review dashboards before use.
-- The prototype enforces a five-provider limit, a five-round limit and per-model request bounds. Exact provider spend is not available consistently, so billing enforcement and dollar-denominated estimates are not provided.
+- The prototype supports up to five providers, a five-round limit and per-model request bounds. Exact provider spend is not available consistently, so billing enforcement and dollar-denominated estimates are not provided.
 - Session history is local to the browser. There is no user account, cloud sync or shared project workspace yet.
