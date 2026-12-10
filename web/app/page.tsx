@@ -135,7 +135,7 @@ export default function Home() {
     const previousMessages=messages;
     const previousRound=previousMessages.filter(m=>m.type==="message").reduce((n,m)=>Math.max(n,m.round||1),0);
     const prior_context=continuing?previousMessages.flatMap(m=>m.type==="user_prompt"?[{role:"user",content:m.content||""}]:m.type==="message"?[{role:"assistant",content:`[${m.model_name||"Council member"}]: ${m.content||""}`}]:[]):[];
-    const pinned_models=continuing?previousMessages.reduce<Record<string,string>>((pins,m)=>{if(m.type==="message"&&m.model_id&&m.served_model)pins[m.model_id]=m.served_model;return pins;},{}):{};
+    const pinned_models=continuing?previousMessages.reduce<Record<string,string>>((pins,m)=>{if((m.type==="message"||m.type==="round_summary")&&m.model_id&&m.served_model)pins[m.model_id]=m.served_model;return pins;},{}):{};
     const controller=new AbortController(); abortRef.current=controller;
     setActivePrompt(requestPrompt);setPrompt("");
     setBusy(true);setError("");setUserScrolledUp(false);
