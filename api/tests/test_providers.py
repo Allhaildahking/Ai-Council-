@@ -344,3 +344,15 @@ def test_complete_pins_successful_fallback_on_follow_up_request(monkeypatch):
     assert second == "Pinned answer."
     assert requests == ["backup"]
     assert provider["used_fallback"] is True
+
+
+def test_configured_provider_preserves_explicit_gemma_model_identity(monkeypatch):
+    monkeypatch.setenv(
+        "COUNCIL_PROVIDERS",
+        '[{"id":"gemma-seat","name":"Gemma 4 via OpenRouter","base_url":"https://openrouter.ai/api/v1",'
+        '"api_key_env":"TEST_KEY","model":"google/gemma-3-27b-it:free"}]',
+    )
+    monkeypatch.setenv("TEST_KEY", "test-token")
+    configured = providers.configured_providers()
+    assert configured[0]["name"] == "Gemma 4 via OpenRouter"
+    assert configured[0]["model"] == "google/gemma-3-27b-it:free"
