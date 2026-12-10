@@ -210,4 +210,25 @@ async def run_council(
                     "model_name": moderator["name"],
                     "error": f"Session summary unavailable: {str(exc)[:200]}",
                 }
+    if mode in ("decision", "synthesis") and successful_providers:
+        chair = next((p for p in successful_providers if p.get("role") == "Moderator"), successful_providers[-1])
+        synthesis_messages = [
+            {
+                "role": "system",
+                "content": (
+                    f"You are the Council Chair, powered by {chair['name']}. "
+                    "Produce a concise decision brief. Separate consensus, disagreement, key trade-offs, "
+                    "and recommendation. Preserve meaningful dissent. Do not invent agreement."
+                ),
+            },
+            *transcript,
+            {"role": "user", "content": "Write the final council synthesis in no more than 180 words. Identify the strongest argument, strongest objection, and unresolved disagreement."},
+        ]
+        try:
+            content = await complete(chair, synthesis_messages, max_tokens)
+            yield {"type": "synthesis", "model_id": chair["id"], "model_name": chair["name"], "content": _clean_visible_answer(content, chair["name"])}
+        except Exception as exc:
+            yield {"type": "provider_error", "model_id": chair["id"], "model_name": chair["name"], "error": f"Synthesis failed: {str(exc)[:250]}"}
+    elif mode in ("decision", "synthesis"):
+        yield {"type": "provider_error", "model_name": "Council Chair", "error": "Synthesis unavailable because no provider returned a successful response."}
     yield {"type": "session_finished"}
