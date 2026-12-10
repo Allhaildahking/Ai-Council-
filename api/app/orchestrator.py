@@ -26,18 +26,25 @@ def _is_concise_request(prompt: str) -> bool:
     return any(cue in text for cue in cues)
 
 
-def _concise_visible_answer(content: str, speaker: str) -> str:
+def _clean_visible_answer(content: str, speaker: str) -> str:
     answer = content.strip()
-    # Remove a model-name prefix when a provider adds one despite the UI already
-    # identifying the speaker.
-    for prefix in (f"{speaker}:", f"**{speaker}**:"):
+    # The UI already identifies the speaker; remove provider-added labels.
+    prefixes = (
+        f"[{speaker}]:", f"{speaker}:", f"**{speaker}**:",
+    )
+    for prefix in prefixes:
         if answer.lower().startswith(prefix.lower()):
             answer = answer[len(prefix):].lstrip()
             break
+    return answer.strip()
+
+
+def _concise_visible_answer(content: str, speaker: str) -> str:
+    answer = _clean_visible_answer(content, speaker)
     if answer.startswith(("-", "*", "•")):
         answer = answer[1:].lstrip()
     # A concise request means one sentence, not a short essay with a verdict.
-    match = re.search(r"[.!?](?=\s|$)", answer)
+    match = re.search(r"[.!?](?=\\s|$)", answer)
     if match:
         answer = answer[:match.end()]
     return answer.strip()
@@ -53,6 +60,9 @@ def _system_prompt(mode: str, speaker: str, concise: bool = False) -> str:
         f"You are {speaker}, one independent member of an AI Council. "
         "Answer the user's question directly. Respectfully challenge prior members when you identify a concrete flaw. "
         "Never claim to be another model. Distinguish facts, assumptions, and uncertainty. "
+        "Never invent or imply access to live system telemetry, health checks, response latency, resource usage, "
+        "rate-limit state, or operational status; only report such measurements when supplied in the conversation or by an explicit tool. "
+        "For casual personal questions such as greetings or 'how are you', answer naturally and briefly without inventing internal diagnostics. "
         + response_shape + " "
         "Answer the exact question, not a generic adjacent topic. For product or model comparisons, compare current capabilities "
         "and trade-offs without inventing model versions, benchmark results, prices, integrations, or ecosystem claims. "
@@ -82,6 +92,7 @@ async def run_council(
             messages.extend(transcript if round_number > 1 else [{"role": "user", "content": prompt}])
             try:
                 content = await complete(provider, messages, max_tokens)
+                content = _clean_visible_answer(content, provider["name"])
                 if concise:
                     content = _concise_visible_answer(content, provider["name"])
                 successful_providers.append(provider)
