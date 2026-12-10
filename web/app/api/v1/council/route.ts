@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
       method: "POST",
       headers: {
         "content-type": request.headers.get("content-type") || "application/json",
-        "accept": request.headers.get("accept") || "text/event-stream",
+        "accept": request.headers.get("accept") || "text/event-stream",\n        ...(process.env.COUNCIL_GATEWAY_SECRET ? { "x-council-gateway-key": process.env.COUNCIL_GATEWAY_SECRET } : {}),
       },
       body: await request.arrayBuffer(),
       cache: "no-store",
