@@ -114,7 +114,7 @@ export default function Home() {
       if(!response.body) throw new Error("The server did not open a response stream.");
       const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",sawFinished=false;
       const consumeFrame=(frame:string)=>{
-        const data=frame.split(/\\r?\\n/).filter(line=>line.startsWith("data:")).map(line=>line.slice(5).replace(/^ /,"")).join("\\n");
+        const data=frame.split(/\r?\n/).filter(line=>line.startsWith("data:")).map(line=>line.slice(5).replace(/^ /,"")).join("\n");
         if(!data.trim())return;
         const event=JSON.parse(data) as CouncilMessage;
         if(event.type==="session_finished")sawFinished=true;
@@ -124,7 +124,7 @@ export default function Home() {
         const {value,done}=await reader.read();
         if(done)break;
         buffer+=decoder.decode(value,{stream:true});
-        const frames=buffer.split(/\\r?\\n\\r?\\n/);
+        const frames=buffer.split(/\r?\n\r?\n/);
         buffer=frames.pop()||"";
         for(const frame of frames)consumeFrame(frame);
       }
