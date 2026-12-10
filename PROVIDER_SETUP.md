@@ -12,10 +12,9 @@ Add provider credentials to the API service environment. Never commit keys or pa
 | `GEMINI_API_KEY` | Google AI Studio |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare Workers AI |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier |
-| `SAMBANOVA_API_KEY` | SambaNova Cloud |
 | `OPENROUTER_API_KEY` | OpenRouter |
 
-## 2. Configure the five seats
+## 2. Configure the four hosted seats
 
 Set `COUNCIL_PROVIDERS` to this JSON array. The Cloudflare URL uses the supported `${CLOUDFLARE_ACCOUNT_ID}` environment placeholder; the API expands it at startup. Optional seat-local fallback chains can be configured separately in `COUNCIL_FALLBACKS`, a JSON object keyed by the exact seat IDs.
 
@@ -44,13 +43,6 @@ Set `COUNCIL_PROVIDERS` to this JSON array. The Cloudflare URL uses the supporte
     "fallback_models": ["@cf/zai-org/glm-4.7-flash", "@cf/nvidia/nemotron-3-120b-a12b"]
   },
   {
-    "id": "sambanova-glm",
-    "name": "GPT OSS 120B via SambaNova",
-    "base_url": "https://api.sambanova.ai/v1",
-    "api_key_env": "SAMBANOVA_API_KEY",
-    "model": "gpt-oss-120b"
-  },
-  {
     "id": "openrouter-muse-ember",
     "name": "Muse Ember 1.1 via OpenRouter",
     "base_url": "https://openrouter.ai/api/v1",
@@ -74,7 +66,7 @@ Example `COUNCIL_FALLBACKS` value (only use models confirmed for your own provid
 }
 ```
 
-The Groq and SambaNova seats are deliberately left without automatic model fallbacks until a zero-cost alternative is verified for those accounts. This avoids silently routing requests to a paid model.
+The Groq seat is deliberately left without an automatic model fallback until a zero-cost alternative is verified for that account. This avoids silently routing requests to a paid model.
 
 ## 3. Run the API locally
 
@@ -120,13 +112,14 @@ Open `http://localhost:3000`.
 - Configure fallback model IDs only after confirming they are supported by that provider and account. A model fallback does not protect against a full provider outage; that requires a separate provider route.
 - Stop button aborts the active request.
 - No configured providers means the session endpoint returns HTTP 503; no fake output is generated.
-- Up to 30 completed or interrupted sessions are saved in the current browser.
+- Up to 30 completed or interrupted sessions are saved in the current browser. Export JSON or Markdown before clearing local history. Export JSON or Markdown before clearing local history.\n- Participants can be muted and assigned roles; active/role preferences are saved locally. BYOK supports Groq, Google AI Studio, OpenRouter and Cloudflare Workers AI. Browser-to-local Ollama is not implemented in the hosted build.
 
 ## Security, quotas and limitations
 
-- Keep provider keys on the API server only.
+- Hosted provider keys remain in API environment variables. Optional BYOK keys entered in Participants stay in browser memory for the current tab and are sent to the API over HTTPS only with Council requests; they are not written to localStorage or the session-history store. They are still processed by the hosted API, so only enter keys if you trust the service and remove the BYOK seat when finished.
 - Never put provider or gateway secrets in `NEXT_PUBLIC_*` variables.
 - Do not commit `.env` files.
 - Free-tier limits vary by provider, model, account and region; review dashboards before use.
-- The prototype supports up to five providers, a five-round limit and per-model request bounds. Exact provider spend is not available consistently, so billing enforcement and dollar-denominated estimates are not provided.
-- Session history is local to the browser. There is no user account, cloud sync or shared project workspace yet.
+- The prototype supports up to five active providers total (hosted plus BYOK), a five-round limit and per-model request bounds. Exact provider spend is not available consistently, so billing enforcement and dollar-denominated estimates are not provided.
+- Session history is local to the browser. Participant active/role preferences are also local. There is no user account, cloud sync or shared project workspace yet.
+- BYOK currently supports Groq, Google AI Studio, OpenRouter and Cloudflare Workers AI. BYOK keys are held in tab memory, sent to the API over HTTPS with requests, and never persisted in localStorage. Browser-to-local Ollama is not available in the hosted build because the hosted API cannot reach the user’s device localhost.

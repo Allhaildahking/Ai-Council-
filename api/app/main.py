@@ -42,6 +42,9 @@ class CouncilRequest(BaseModel):
     round_offset: int = Field(default=0, ge=0, le=4)
     prior_context: list[dict[str, str]] = Field(default_factory=list, max_length=32)
     max_tokens_per_model: int = Field(default=600, ge=64, le=1200)
+    user_providers: list[dict[str, str]] = Field(default_factory=list, max_length=4)
+    active_provider_ids: list[str] | None = None
+    provider_roles: dict[str, str] = Field(default_factory=dict)
 
 @app.get("/health")
 async def health():
@@ -67,6 +70,44 @@ async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
         if role in ("user", "assistant") and isinstance(content, str) and content.strip():
             safe_context.append({"role": role, "content": content[:6000]})
     providers = configured_providers()[:5]
+    allowed_roles = {"Generalist", "Skeptic", "Strategist", "Scriptwriter", "Code Auditor", "Risk Manager", "Researcher", "Moderator"}
+    allowed_vendors = {
+        "groq": ("https://api.groq.com/openai/v1", "GPT OSS 20B via Groq", "openai/gpt-oss-20b"),
+        "google": ("https://generativelanguage.googleapis.com/v1beta/openai", "Gemini Flash via Google AI Studio", "gemini-3.1-flash-lite"),
+        "openrouter": ("https://openrouter.ai/api/v1", "OpenRouter Free", "openrouter/free"),
+        "cloudflare": (None, "Llama via Cloudflare Workers AI", "@cf/meta/llama-3.1-8b-instruct-fast"),
+    }
+    for index, item in enumerate(request.user_providers):
+        vendor = item.get("vendor", "").lower()
+        if vendor not in allowed_vendors:
+            continue
+        api_key = item.get("api_key", "").strip()
+        if not api_key or len(api_key) > 512:
+            continue
+        base_url, default_name, default_model = allowed_vendors[vendor]
+        if vendor == "cloudflare":
+            account_id = item.get("account_id", "").strip()
+            if not account_id or not account_id.isalnum() or len(account_id) > 64:
+                continue
+            base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
+        model = item.get("model", default_model).strip()[:160]
+        providers.append({
+            "id": item.get("id", f"byok-{vendor}-{index}") if item.get("id", f"byok-{vendor}-{index}").startswith(f"byok-{vendor}-") and len(item.get("id", "")) <= 96 else f"byok-{vendor}-{index}",
+            "name": default_name,
+            "base_url": base_url,
+            "api_key": api_key,
+            "model": model or default_model,
+            "fallback_models": [],
+        })
+    if request.active_provider_ids is not None:
+        active = set(request.active_provider_ids)
+        providers = [p for p in providers if p["id"] in active]
+    providers = providers[:5]
+    for provider in providers:
+        role = request.provider_roles.get(provider["id"], "Generalist")
+        if role not in allowed_roles:
+            role = "Generalist"
+        provider["role"] = role
     if not providers:
         raise HTTPException(status_code=503, detail="No providers configured. Add COUNCIL_PROVIDERS and the referenced API keys.")
     async def events():

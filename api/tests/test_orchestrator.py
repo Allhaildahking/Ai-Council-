@@ -239,3 +239,28 @@ def test_system_prompt_pins_each_provider_to_its_configured_identity():
     assert "Your only model identity is Llama 3.1 8B" in prompt
     assert "do not roleplay as Zephyr" in prompt
     assert "Always finish the final sentence cleanly" in prompt
+
+
+def test_provider_role_is_included_in_model_instructions(monkeypatch):
+    observed = []
+
+    async def fake_complete(provider, messages, max_tokens):
+        observed.append(messages[0]["content"])
+        return "A complete role-aware answer."
+
+    monkeypatch.setattr(orchestrator, "complete", fake_complete)
+    providers = [{"id": "one", "name": "Model One", "model": "one", "role": "Code Auditor"}]
+
+    async def collect():
+        return [
+            event async for event in orchestrator.run_council(
+                prompt="Review this implementation.",
+                mode="expert",
+                rounds=1,
+                max_tokens=600,
+                providers=providers,
+            )
+        ]
+
+    asyncio.run(collect())
+    assert "Your assigned council role is Code Auditor" in observed[0]
