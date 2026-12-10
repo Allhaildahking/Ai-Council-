@@ -96,13 +96,13 @@ def test_complete_retries_only_the_rate_limited_provider(monkeypatch):
     assert result == "Recovered answer."
     assert len(calls) == 2
 
-def test_gemma_provider_is_routed_to_particle_free_replacement(monkeypatch):
+def test_gemma_provider_is_routed_to_openrouter_free_router(monkeypatch):
     monkeypatch.setenv("COUNCIL_PROVIDERS", '[{"id":"gemma","name":"Gemma 4 31B via OpenRouter","base_url":"https://openrouter.ai/api/v1","api_key_env":"OPENROUTER_API_KEY","model":"google/gemma-4-31b-it:free"}]')
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
 
     configured = providers.configured_providers()
 
     assert len(configured) == 1
-    assert configured[0]["model"] == "particle-ai/particle-1:free"
-    assert configured[0]["name"] == "Particle-1 via OpenRouter"
+    assert configured[0]["model"] == "openrouter/free"
+    assert configured[0]["name"] == "OpenRouter Free Router"
 
