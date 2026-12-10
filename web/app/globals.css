@@ -338,7 +338,6 @@ button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px sol
 }
 
 /* Compact session header and composer metadata */
-.session-bar-compact .session-meta{display:none}
 .composer-label span{white-space:nowrap;float:right}
 .summary-markdown{font-size:10px;line-height:1.5;color:#c4d0e0}
 .summary-markdown h3{font-size:10px;margin:8px 0 3px;color:#dce8f7}
