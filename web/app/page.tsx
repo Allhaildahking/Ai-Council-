@@ -73,7 +73,8 @@ export default function Home() {
   const [activePrompt,setActivePrompt]=useState("");
   const [mode,setMode]=useState("open_council");
   const [rounds,setRounds]=useState(1);
-  const [maxTokens,setMaxTokens]=useState(600);\n  const [providerActive,setProviderActive]=useState<Record<string,boolean>>({});\n  const [providerRoles,setProviderRoles]=useState<Record<string,string>>({});\n  const [byokProviders,setByokProviders]=useState<BYOKProvider[]>([]);\n  const [showByok,setShowByok]=useState(false);\n  const [byokVendor,setByokVendor]=useState("groq");\n  const [byokKey,setByokKey]=useState("");\n  const [cloudflareAccount,setCloudflareAccount]=useState("");\n  const [sessionSearch,setSessionSearch]=useState("");
+  const [maxTokens,setMaxTokens]=useState(600);
+  const [providerActive,setProviderActive]=useState<Record<string,boolean>>({});\n  const [providerRoles,setProviderRoles]=useState<Record<string,string>>({});\n  const [byokProviders,setByokProviders]=useState<BYOKProvider[]>([]);\n  const [showByok,setShowByok]=useState(false);\n  const [byokVendor,setByokVendor]=useState("groq");\n  const [byokKey,setByokKey]=useState("");\n  const [cloudflareAccount,setCloudflareAccount]=useState("");\n  const [sessionSearch,setSessionSearch]=useState("");
   const [messages,setMessages]=useState<CouncilMessage[]>([]);
   const [providers,setProviders]=useState<Provider[]>([]);
   const [sessions,setSessions]=useState<SavedSession[]>([]);
