@@ -132,6 +132,7 @@ async def run_council(
     providers: list[dict[str, Any]],
     prior_context: list[dict[str, str]] | None = None,
     round_offset: int = 0,
+    auto_summary: bool = True,
 ) -> AsyncIterator[dict[str, Any]]:
     transcript: list[dict[str, str]] = list(prior_context or []) + [{"role": "user", "content": prompt}]
     yield {"type": "session_started", "mode": mode, "models": [p["name"] for p in providers]}
@@ -172,7 +173,7 @@ async def run_council(
                     "error": str(exc)[:300],
                 }
         # Summarize this completed round before the next round starts.
-        if round_successful and not _is_concise_request(prompt):
+        if round_successful and auto_summary and not _is_concise_request(prompt):
             moderator = next(
                 (p for p in round_successful if p.get("role") == "Moderator"),
                 round_successful[-1],
