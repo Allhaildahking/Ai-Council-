@@ -111,8 +111,15 @@ export default function Home() {
   async function startCouncil(overridePrompt?: string) {
     const requestPrompt=(overridePrompt??prompt).trim();
     if(!requestPrompt||busy) return;
+    const continuing=messages.some(m=>m.type==="session_finished");
+    const previousMessages=messages;
+    const previousRound=previousMessages.filter(m=>m.type==="message").reduce((n,m)=>Math.max(n,m.round||1),0);
+    const prior_context=continuing?previousMessages.flatMap(m=>m.type==="user_prompt"?[{role:"user",content:m.content||""}]:m.type==="message"?[{role:"assistant",content:`[${m.model_name||"Council member"}]: ${m.content||""}`}]:[]).slice(-32):[];
     const controller=new AbortController(); abortRef.current=controller;
-    setBusy(true);setError("");setUserScrolledUp(false);setMessages([{type:"user_prompt",content:requestPrompt}]);setCurrentSessionId(String(Date.now()));
+    setActivePrompt(requestPrompt);setPrompt("");
+    setBusy(true);setError("");setUserScrolledUp(false);
+    setMessages(current=>continuing?[...current,{type:"user_prompt",content:requestPrompt}]:[{type:"user_prompt",content:requestPrompt}]);
+    if(!continuing)setCurrentSessionId(String(Date.now()));
     try {
       const response=await fetch("/api/v1/council",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:requestPrompt,mode,rounds:continuing?1:rounds,round_offset:continuing?previousRound:0,prior_context,max_tokens_per_model:600}),signal:controller.signal});
       if(!response.ok){let detail=`Council API returned ${response.status}`;try{const body=await response.json();detail=body.detail||detail;}catch{}throw new Error(detail);}
