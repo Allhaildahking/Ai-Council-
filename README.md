@@ -9,7 +9,7 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 - Next.js + TypeScript web client and FastAPI backend.
 - OpenAI-compatible provider adapters, configured server-side.
 - Up to five real model providers in one council.
-- Shared transcript and sequential model turn-taking across up to five rounds.
+- Independent first-round responses, followed by shared-transcript discussion across up to five rounds.
 - Debate, open council, research, expert, decision, autonomous and trading-council prompt modes.
 - Server-sent event streaming and a user interrupt control.
 - Private server-to-server gateway authentication for provider-backed endpoints.
