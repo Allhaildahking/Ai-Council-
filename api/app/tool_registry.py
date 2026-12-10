@@ -80,7 +80,7 @@ TOOL_MANIFEST: list[dict[str, Any]] = [
         "id": "youtube.video.publish",
         "provider": "youtube",
         "auth_type": "oauth_pkce",
-        "permissions": ["youtube.upload"],
+        "permissions": ["youtube.force-ssl"],
         "cost_class": "quota_limited",
         "data_types": ["video", "metadata"],
         "execution_environment": "browser_or_user_controlled_worker",
