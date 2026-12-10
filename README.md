@@ -51,7 +51,7 @@ Web client, in another terminal:
 
 ```bash
 cd web
-npm install
+npm ci
 npm run dev
 ```
 
