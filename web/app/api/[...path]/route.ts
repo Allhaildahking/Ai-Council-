@@ -22,6 +22,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
         ...(request.headers.get("accept")
           ? { accept: request.headers.get("accept") as string }
           : {}),
+        ...(process.env.COUNCIL_GATEWAY_SECRET
+          ? { "x-council-gateway-key": process.env.COUNCIL_GATEWAY_SECRET }
+          : {}),
       },
       body: request.method === "GET" || request.method === "HEAD"
         ? undefined
