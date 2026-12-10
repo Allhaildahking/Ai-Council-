@@ -109,6 +109,10 @@ export default function Home() {
     try { const saved=localStorage.getItem("ai-council:sessions"); if(saved){ const parsed=JSON.parse(saved); if(Array.isArray(parsed)) setSessions(parsed.filter(item=>item&&typeof item.id==="string"&&typeof item.title==="string"&&Array.isArray(item.messages)).slice(0,30)); } } catch { try { localStorage.removeItem("ai-council:sessions"); } catch {} }
   },[]);
   useEffect(()=>{
+    try{const saved=localStorage.getItem("ai-council:auto-summary");if(saved==="true"||saved==="false")setAutoSummaryOverride(saved==="true");}catch{}
+  },[]);
+  useEffect(()=>{if(autoSummaryOverride===null)return;try{localStorage.setItem("ai-council:auto-summary",String(autoSummaryOverride));}catch{}},[autoSummaryOverride]);
+  useEffect(()=>{
     try{const saved=localStorage.getItem("ai-council:participant-settings");if(saved){const parsed=JSON.parse(saved);if(parsed&&typeof parsed==="object"){setProviderActive(parsed.active||{});setProviderRoles(parsed.roles||{});}}}catch{}finally{preferencesLoaded.current=true;}
   },[]);
   useEffect(()=>{if(!preferencesLoaded.current)return;try{localStorage.setItem("ai-council:participant-settings",JSON.stringify({active:providerActive,roles:providerRoles}));}catch{}},[providerActive,providerRoles]);
