@@ -58,8 +58,10 @@ class ApprovalCreateRequest(BaseModel):
     estimated_cost: str = Field(default="unknown", max_length=120)
     requested_by: str = Field(default="unverified-client", max_length=120)
 
-class ApprovalDecisionRequest(BaseModel):
+class ApprovalTokenRequest(BaseModel):
     approval_token: str = Field(min_length=20, max_length=160)
+
+class ApprovalDecisionRequest(ApprovalTokenRequest):
     decision: str = Field(pattern="^(approved|rejected)$")
 
 
@@ -92,7 +94,7 @@ async def create_approval(request: ApprovalCreateRequest, _: None = Depends(requ
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 @app.post("/api/v1/approvals/{approval_id}/verify")
-async def get_approval(approval_id: str, request: ApprovalDecisionRequest, _: None = Depends(require_gateway)):
+async def get_approval(approval_id: str, request: ApprovalTokenRequest, _: None = Depends(require_gateway)):
     try:
         return approval_store.get(approval_id, request.approval_token)
     except ApprovalError as exc:
