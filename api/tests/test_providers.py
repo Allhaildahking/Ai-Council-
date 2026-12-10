@@ -310,3 +310,37 @@ def test_configured_fallbacks_can_be_supplied_by_seat_id(monkeypatch):
     monkeypatch.setenv("TEST_KEY", "test-token")
     configured = providers.configured_providers()
     assert configured[0]["fallback_models"] == ["backup-model"]
+
+
+def test_complete_pins_successful_fallback_on_follow_up_request(monkeypatch):
+    requests = []
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return None
+
+        async def post(self, url, headers, json):
+            requests.append(json["model"])
+            if json["model"] == "primary":
+                return httpx.Response(400, json={"error": "bad request"})
+            return httpx.Response(200, json={
+                "choices": [{"message": {"content": "Pinned answer."}, "finish_reason": "stop"}]
+            })
+
+    monkeypatch.setattr(providers.httpx, "AsyncClient", lambda timeout: FakeClient())
+    provider = {
+        "id": "gemini-seat", "name": "Gemini", "base_url": "https://provider.example/v1",
+        "api_key": "test-token", "model": "primary", "fallback_models": ["backup"],
+    }
+    first = asyncio.run(providers.complete(provider, [{"role": "user", "content": "Hi"}], 600))
+    assert first == "Pinned answer."
+    assert provider["served_model"] == "backup"
+
+    requests.clear()
+    second = asyncio.run(providers.complete(provider, [{"role": "user", "content": "Who is better at coding?"}], 600))
+    assert second == "Pinned answer."
+    assert requests == ["backup"]
+    assert provider["used_fallback"] is True
