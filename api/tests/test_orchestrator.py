@@ -21,7 +21,7 @@ def test_each_model_receives_previous_council_replies(monkeypatch):
             event async for event in orchestrator.run_council(
                 prompt="Should we build this?",
                 mode="roundtable",
-                rounds=1,
+                rounds=2,
                 max_tokens=200,
                 providers=providers,
             )
@@ -29,11 +29,15 @@ def test_each_model_receives_previous_council_replies(monkeypatch):
 
     events = asyncio.run(collect())
     assert [event["type"] for event in events] == [
-        "session_started", "message", "message", "session_finished"
+        "session_started", "message", "message", "message", "message", "session_finished"
     ]
     assert observed[0][0] == "Model One"
     assert observed[1][0] == "Model Two"
-    assert any("[Model One]: Reply from Model One" in item["content"] for item in observed[1][1])
+    # Round-one replies are independent; no member sees an earlier member's first response.
+    assert not any("[Model One]: Reply from Model One" in item["content"] for item in observed[1][1])
+    # Round two receives the complete first-round transcript.
+    assert any("[Model One]: Reply from Model One" in item["content"] for item in observed[2][1])
+    assert any("[Model Two]: Reply from Model Two" in item["content"] for item in observed[2][1])
 
 
 def test_synthesis_mode_emits_a_chair_summary(monkeypatch):
