@@ -2,6 +2,7 @@ import asyncio
 
 import httpx
 
+from app import providers
 from app.providers import _retry_delay, _visible_text
 
 
@@ -52,3 +53,45 @@ def test_server_error_retry_uses_short_backoff():
 def test_non_retryable_response_returns_no_delay():
     response = httpx.Response(400)
     assert _retry_delay(response, 0) is None
+
+
+def test_complete_retries_only_the_rate_limited_provider(monkeypatch):
+    replies = [
+        httpx.Response(429, headers={"Retry-After": "0"}),
+        httpx.Response(200, json={
+            "choices": [{"message": {"content": "Recovered answer."}, "finish_reason": "stop"}]
+        }),
+    ]
+    calls = []
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return None
+
+        async def post(self, url, headers, json):
+            calls.append(url)
+            return replies.pop(0)
+
+    async def no_wait(_delay):
+        return None
+
+    monkeypatch.setattr(providers.httpx, "AsyncClient", lambda timeout: FakeClient())
+    monkeypatch.setattr(providers.asyncio, "sleep", no_wait)
+
+    result = asyncio.run(providers.complete(
+        {
+            "id": "limited",
+            "name": "Limited provider",
+            "base_url": "https://provider.example/v1",
+            "api_key": "test-key",
+            "model": "test-model",
+        },
+        [{"role": "user", "content": "Test"}],
+        420,
+    ))
+
+    assert result == "Recovered answer."
+    assert len(calls) == 2
