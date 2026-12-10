@@ -334,3 +334,53 @@ def test_approval_rejects_wrong_token():
         json={"approval_token": "wrong-token-that-is-long-enough", "decision": "approved"},
     )
     assert response.status_code == 409
+
+
+def test_approval_rejects_action_tool_mismatch():
+    response = TestClient(main.app).post(
+        "/api/v1/approvals",
+        json={
+            "action": "youtube.video.upload",
+            "tool_id": "trading.order.submit",
+            "target": "channel/video",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_council_forwards_auto_summary_preference(monkeypatch):
+    observed = {}
+    monkeypatch.setattr(main, "configured_providers", lambda: [
+        {"id": "alpha", "name": "Alpha", "model": "alpha-v1"}
+    ])
+
+    async def fake_run_council(**kwargs):
+        observed.update(kwargs)
+        yield {"type": "session_started", "models": ["Alpha"]}
+        yield {"type": "session_finished"}
+
+    monkeypatch.setattr(main, "run_council", fake_run_council)
+    response = TestClient(main.app).post(
+        "/api/v1/council",
+        json={"prompt": "Quick check", "rounds": 1, "auto_summary": False},
+    )
+    assert response.status_code == 200
+    assert observed["auto_summary"] is False
+
+
+def test_approval_lookup_requires_capability_token():
+    client = TestClient(main.app)
+    pending = client.post(
+        "/api/v1/approvals",
+        json={
+            "action": "github.pull_request.create",
+            "tool_id": "github.pull_request.create",
+            "target": "owner/repo",
+        },
+    ).json()
+    response = client.post(
+        f"/api/v1/approvals/{pending['approval_id']}/verify",
+        json={"approval_token": pending["approval_token"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "pending"
