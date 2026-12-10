@@ -130,7 +130,7 @@ async def run_council(
             concise = _is_concise_request(prompt)
             messages = [{
                 "role": "system",
-                "content": _system_prompt(mode, provider["name"], concise, round_number, total_rounds),
+                "content": _system_prompt(mode, provider["name"], concise, round_number, total_rounds) + f"\n\nYour assigned council role is {provider.get('role', 'Generalist')}. Apply that perspective without pretending to hold credentials or experiences you do not have.",
             }]
             # Round one is independent; later rounds see the shared room transcript.
             messages.extend(transcript if (round_number > 1 or prior_context) else [{"role": "user", "content": prompt}])
