@@ -334,3 +334,10 @@ def test_auto_summary_can_be_disabled_without_extra_moderator_call(monkeypatch):
     assert len([event for event in events if event["type"] == "message"]) == 2
     assert not any(event["type"] in {"round_summary", "summary_error"} for event in events)
     assert len(calls) == 2
+
+
+def test_response_length_setting_changes_model_instruction():
+    short_prompt = orchestrator._system_prompt("open_council", "Model One", max_tokens=300)
+    deep_prompt = orchestrator._system_prompt("open_council", "Model One", max_tokens=1000)
+    assert "roughly 300 tokens" in short_prompt
+    assert "roughly 1000 tokens" in deep_prompt
