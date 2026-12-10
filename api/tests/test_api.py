@@ -194,3 +194,31 @@ def test_council_ignores_unknown_byok_vendor_and_does_not_accept_client_base_url
         },
     )
     assert response.status_code == 503
+
+
+def test_active_council_seats_are_capped_at_five_including_byok(monkeypatch):
+    observed = {}
+    monkeypatch.setattr(main, "configured_providers", lambda: [
+        {"id": f"hosted-{i}", "name": f"Hosted {i}", "model": f"hosted-{i}"}
+        for i in range(4)
+    ])
+
+    async def fake_run_council(**kwargs):
+        observed["ids"] = [p["id"] for p in kwargs["providers"]]
+        yield {"type": "session_started", "models": observed["ids"]}
+        yield {"type": "session_finished"}
+
+    monkeypatch.setattr(main, "run_council", fake_run_council)
+    response = TestClient(main.app).post(
+        "/api/v1/council",
+        json={
+            "prompt": "Cap seats",
+            "active_provider_ids": ["hosted-0", "hosted-1", "hosted-2", "hosted-3", "byok-groq-custom", "byok-google-custom"],
+            "user_providers": [
+                {"id": "byok-groq-custom", "vendor": "groq", "api_key": "key-a"},
+                {"id": "byok-google-custom", "vendor": "google", "api_key": "key-b"},
+            ],
+        },
+    )
+    assert response.status_code == 200
+    assert len(observed["ids"]) == 5
