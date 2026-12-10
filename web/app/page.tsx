@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Activity, ArrowUpRight, ChevronDown, Coins, Menu, MessageSquare, Pause, Plus, Radio, Scale, ShieldCheck, Sparkles, Users, X } from "lucide-react";
+import { Activity, ArrowUpRight, ChevronDown, Menu, MessageSquare, Pause, Plus, Scale, ShieldCheck, Sparkles, Users, X } from "lucide-react";
 
 type CouncilMessage = { type: string; model_name?: string; model_id?: string; content?: string; error?: string; round?: number; models?: string[] };
 type Provider = { id: string; name: string; model: string };
