@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const base = (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "https://ai-council-api-rqsy.onrender.com").replace(/\\/+$/, "");
+  const base = (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "https://ai-council-api-rqsy.onrender.com").replace(/\/+$/, "");
   try {
     const upstream = await fetch(`${base}/api/v1/council`, {
       method: "POST",
