@@ -43,7 +43,8 @@ async function readLimitedBody(request: NextRequest, limit: number): Promise<Uin
 
 export async function POST(request: NextRequest) {
   const contentType = request.headers.get("content-type") || "";
-  if (!contentType.toLowerCase().startsWith("application/json")) {
+  const mediaType = contentType.split(";")[0].trim().toLowerCase();
+  if (mediaType !== "application/json" && !/^application\/[a-z0-9.+-]+\+json$/.test(mediaType)) {
     return Response.json({ detail: "Council requests must use application/json." }, { status: 415 });
   }
 
