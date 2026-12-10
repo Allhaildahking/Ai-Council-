@@ -6,6 +6,7 @@ No external action is executed by approving a record.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from copy import deepcopy
 import secrets
 import threading
 from typing import Any
@@ -73,7 +74,7 @@ class ApprovalStore:
             "action": action,
             "tool_id": tool_id,
             "target": target,
-            "parameters": parameters,
+            "parameters": deepcopy(parameters),
             "estimated_cost": estimated_cost[:120],
             "requested_by": requested_by[:120],
             "status": "pending",
@@ -129,7 +130,7 @@ class ApprovalStore:
             "estimated_cost", "requested_by", "status", "created_at",
             "expires_at", "decision_at",
         )
-        result = {key: record[key] for key in fields}
+        result = {key: deepcopy(record[key]) for key in fields}
         if include_token:
             result["approval_token"] = record["token"]
         return result
