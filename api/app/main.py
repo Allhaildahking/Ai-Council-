@@ -45,9 +45,6 @@ class CouncilRequest(BaseModel):
     user_providers: list[dict[str, str]] = Field(default_factory=list, max_length=4)
     active_provider_ids: list[str] | None = None
     provider_roles: dict[str, str] = Field(default_factory=dict)
-    user_providers: list[dict[str, str]] = Field(default_factory=list, max_length=4)
-    active_provider_ids: list[str] | None = None
-    provider_roles: dict[str, str] = Field(default_factory=dict)
 
 @app.get("/health")
 async def health():
@@ -76,7 +73,7 @@ async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
     allowed_roles = {"Generalist", "Skeptic", "Strategist", "Scriptwriter", "Code Auditor", "Risk Manager", "Researcher", "Moderator"}
     allowed_vendors = {
         "groq": ("https://api.groq.com/openai/v1", "GPT OSS 20B via Groq", "openai/gpt-oss-20b"),
-        "google": ("https://generativelanguage.googleapis.com/v1beta/openai", "Gemini Flash via Google AI Studio", "gemini-2.5-flash"),
+        "google": ("https://generativelanguage.googleapis.com/v1beta/openai", "Gemini Flash via Google AI Studio", "gemini-3.1-flash-lite"),
         "openrouter": ("https://openrouter.ai/api/v1", "OpenRouter Free", "openrouter/free"),
         "cloudflare": (None, "Llama via Cloudflare Workers AI", "@cf/meta/llama-3.1-8b-instruct-fast"),
     }
