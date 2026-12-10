@@ -68,7 +68,7 @@ def test_synthesis_mode_emits_a_chair_summary(monkeypatch):
     synthesis = [event for event in events if event["type"] == "synthesis"]
     assert len(synthesis) == 1
     assert synthesis[0]["model_name"] == "Model Two"
-    assert len(calls) == 3
+    assert len(calls) == 4  # two member replies, one round summary, one final decision synthesis
     assert any("[Model One]: Output by Model One" in item["content"] for item in calls[-1][1])
 
 
