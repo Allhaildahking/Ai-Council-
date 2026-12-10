@@ -277,3 +277,60 @@ def test_follow_up_rejects_unconfigured_pinned_model(monkeypatch):
     )
     assert response.status_code == 200
     assert "served_model" not in observed["providers"][0]
+
+
+def test_tool_manifest_marks_unimplemented_adapters_disabled():
+    response = TestClient(main.app).get("/api/v1/tools")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["execution_enabled"] is False
+    assert payload["tools"]
+    assert all(tool["enabled"] is False for tool in payload["tools"])
+
+
+def test_approval_requires_allowlisted_write_action():
+    response = TestClient(main.app).post(
+        "/api/v1/approvals",
+        json={"action": "arbitrary.action", "tool_id": "github.anything", "target": "repo"},
+    )
+    assert response.status_code == 422
+
+
+def test_approval_is_bound_to_token_and_never_executes_action():
+    client = TestClient(main.app)
+    created = client.post(
+        "/api/v1/approvals",
+        json={
+            "action": "github.pull_request.create",
+            "tool_id": "github.pull_request.create",
+            "target": "Allhaildahking/Ai-Council-",
+            "parameters": {"head": "feature", "base": "main"},
+            "estimated_cost": "no charge expected",
+        },
+    )
+    assert created.status_code == 200
+    pending = created.json()
+    assert pending["status"] == "pending"
+    token = pending["approval_token"]
+    decided = client.post(
+        f"/api/v1/approvals/{pending['approval_id']}/decision",
+        json={"approval_token": token, "decision": "approved"},
+    )
+    assert decided.status_code == 200
+    assert decided.json()["status"] == "approved"
+    assert "approval_token" not in decided.json()
+    # Approval is a recorded decision only; there is deliberately no execution result.
+    assert "execution" not in decided.json()
+
+
+def test_approval_rejects_wrong_token():
+    client = TestClient(main.app)
+    created = client.post(
+        "/api/v1/approvals",
+        json={"action": "youtube.video.upload", "tool_id": "youtube.video.upload", "target": "channel/video"},
+    ).json()
+    response = client.post(
+        f"/api/v1/approvals/{created['approval_id']}/decision",
+        json={"approval_token": "wrong-token-that-is-long-enough", "decision": "approved"},
+    )
+    assert response.status_code == 409
