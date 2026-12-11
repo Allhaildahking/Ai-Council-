@@ -3,12 +3,15 @@ import json
 import os
 import secrets
 
+import httpx
+
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app.approvals import ApprovalError, approval_store
+from app.auth import require_user
 from app.orchestrator import run_council
 from app.providers import configured_providers
 from app.mcp_transport import handle_mcp_request
@@ -74,6 +77,45 @@ class ApprovalTokenRequest(BaseModel):
 
 class ApprovalDecisionRequest(ApprovalTokenRequest):
     decision: str = Field(pattern="^(approved|rejected)$")
+
+
+@app.get("/api/v1/auth/me")
+async def auth_me(user: dict = Depends(require_user)):
+    return {
+        "id": user["sub"],
+        "email": user.get("email"),
+        "name": user.get("name"),
+        "email_verified": user.get("email_verified"),
+    }
+
+
+@app.get("/api/v1/integrations/github")
+async def github_connection_status(request: Request, user: dict = Depends(require_user)):
+    data_api_url = os.getenv("NEON_DATA_API_URL", "").strip().rstrip("/")
+    if not data_api_url:
+        raise HTTPException(status_code=503, detail="Neon Data API is not configured.")
+    authorization = request.headers.get("authorization", "")
+    url = f"{data_api_url}/github_connections"
+    params = {
+        "select": "id,github_login,scopes,connected_at,last_used_at",
+        "revoked_at": "is.null",
+        "order": "connected_at.desc",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
+            response = await client.get(
+                url,
+                params=params,
+                headers={"Authorization": authorization, "Accept": "application/json"},
+            )
+        if response.status_code != 200:
+            raise HTTPException(status_code=503, detail="Unable to load GitHub connection status.")
+        connections = response.json()
+        if not isinstance(connections, list):
+            raise HTTPException(status_code=503, detail="Neon returned an invalid connection response.")
+        return {"connected": bool(connections), "connections": connections, "user_id": user["sub"]}
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Unable to load GitHub connection status.") from exc
 
 
 @app.get("/health")

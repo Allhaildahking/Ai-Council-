@@ -18,7 +18,7 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 - Provider failures are isolated; successful replies remain visible when another provider fails.
 - Device-local session history (up to 30 sessions) for returning to completed discussions.
 - Responsive dark workspace with participant, session-summary and session-control panels.
-- Typed tool capability catalog and short-lived approval-record foundation; no consequential external tool execution or durable approvals yet.
+- Typed tool capability catalog, durable per-user approval/audit schema, and RLS ownership policies; no consequential external tool execution yet.
 - Stateless MCP Streamable HTTP endpoint at `/mcp` (protocol `2026-07-28`) with read-only provider and integration-catalog tools. See [MCP transport and safety boundary](docs/STATELESS_MCP_TRANSPORT.md).
 - API tests and a separate frontend production-build workflow.
 
@@ -29,7 +29,7 @@ AI Council is being built before its commercial model is decided. Subscription t
 ## Important boundaries
 
 - Session history is stored in the current browser's local storage. It is not cloud-synced, shared between devices, or protected by user authentication.
-- No PostgreSQL/database-backed workspace, accounts, project memory, or OAuth integrations are included in this prototype.
+- Neon Managed Better Auth and a separate PostgreSQL project now provide the identity and persistence foundation. Backend auth routes verify Neon JWTs against JWKS; browser sign-in and GitHub OAuth are still being wired up.
 - The request throttle is process-local and shared by visitors; it is not a durable per-user quota or a replacement for authentication.
 - Provider spend and exact token usage are not consistently exposed by every configured endpoint. The interface does not invent cost figures.
 - The moderator panel reports actual response and provider-failure counts. It does not claim consensus or fabricate a moderator model.
@@ -70,3 +70,10 @@ GitHub Actions runs the API test suite and the frontend production build on push
 ## Deployment
 
 The hosted web client proxies API requests through its own server routes. Configure `API_URL` and `COUNCIL_GATEWAY_SECRET` on the web service; configure the same `COUNCIL_GATEWAY_SECRET`, `REQUIRE_GATEWAY_SECRET=true`, provider credentials and `COUNCIL_PROVIDERS` on the API service. Keep the gateway secret server-side only. Never put provider secrets in browser-exposed `NEXT_PUBLIC_*` variables.
+
+
+## Neon identity and persistence foundation
+
+AI Council uses a Neon project separate from other applications. Managed Better Auth owns identities in the `neon_auth` schema. Application records live in `public` and reference Neon user UUIDs. GitHub tokens are designed to be stored only as authenticated ciphertext, with key versioning and per-user ownership. OAuth state records expire and are single-use. Approval records have durable status, expiry, idempotency keys and audit history.
+
+The Neon Data API exposes only the `public` schema. Row-level security policies scope each application table to `auth.user_id()`. Backend auth endpoints pass Neon session JWTs to the Data API, which verifies signatures and evaluates the authenticated user ID inside Postgres. The browser sign-in experience and GitHub OAuth callback are not yet enabled; do not treat account linking or write actions as available until those flows and their end-to-end tests ship.
