@@ -34,6 +34,10 @@ class ApprovalError(ValueError):
     pass
 
 
+class ApprovalStorageError(RuntimeError):
+    pass
+
+
 def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
@@ -116,13 +120,13 @@ class NeonApprovalStore:
                     json=payload,
                 )
             if response.status_code not in (200, 201):
-                raise ApprovalError("Unable to persist approval in Neon.")
+                raise ApprovalStorageError("Unable to persist approval in Neon.")
             rows = response.json()
             if not isinstance(rows, list) or len(rows) != 1:
-                raise ApprovalError("Neon returned an invalid approval response.")
+                raise ApprovalStorageError("Neon returned an invalid approval response.")
             return _public(rows[0], token=token)
         except httpx.HTTPError as exc:
-            raise ApprovalError("Neon approval storage is temporarily unavailable.") from exc
+            raise ApprovalStorageError("Neon approval storage is temporarily unavailable.") from exc
 
     async def get(
         self, *, data_api_url: str, authorization: str, approval_id: str,
@@ -142,7 +146,7 @@ class NeonApprovalStore:
                     headers=self._headers(authorization),
                 )
             if response.status_code != 200:
-                raise ApprovalError("Unable to load approval from Neon.")
+                raise ApprovalStorageError("Unable to load approval from Neon.")
             rows = response.json()
             if not isinstance(rows, list) or len(rows) != 1:
                 raise ApprovalError("Approval not found or invalid approval token.")
@@ -175,7 +179,7 @@ class NeonApprovalStore:
                     },
                 )
             if response.status_code != 200:
-                raise ApprovalError("Unable to record approval decision.")
+                raise ApprovalStorageError("Unable to record approval decision.")
             rows = response.json()
             if not isinstance(rows, list) or len(rows) != 1:
                 raise ApprovalError("Approval not found, expired, or already decided.")
