@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import secrets
@@ -117,7 +118,8 @@ async def mcp_endpoint(request: Request, _: None = Depends(require_gateway)):
     except (json.JSONDecodeError, ValueError):
         raise HTTPException(status_code=400, detail="Invalid JSON request body.")
 
-    response, status_code = handle_mcp_request(
+    response, status_code = await asyncio.to_thread(
+        handle_mcp_request,
         payload,
         protocol_header=request.headers.get("mcp-protocol-version", ""),
         method_header=request.headers.get("mcp-method", ""),

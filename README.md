@@ -19,7 +19,7 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 - Device-local session history (up to 30 sessions) for returning to completed discussions.
 - Responsive dark workspace with participant, session-summary and session-control panels.
 - Typed tool capability catalog and short-lived approval-record foundation; no consequential external tool execution or durable approvals yet.
-- Stateless MCP Streamable HTTP endpoint at `/mcp` (protocol `2026-07-28`) with read-only provider/catalog inspection and public GitHub repository reads. See [MCP transport and safety boundary](docs/STATELESS_MCP_TRANSPORT.md) and [GitHub public read adapter](docs/GITHUB_PUBLIC_READ.md).
+- Stateless MCP Streamable HTTP endpoint at `/mcp` (protocol `2026-07-28`) with read-only provider and integration-catalog tools. See [MCP transport and safety boundary](docs/STATELESS_MCP_TRANSPORT.md).
 - API tests and a separate frontend production-build workflow.
 
 ## Development and release policy
