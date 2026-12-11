@@ -156,6 +156,8 @@ class NeonApprovalStore:
             ):
                 raise ApprovalError("Approval not found or invalid approval token.")
             return _public(row)
+        except ApprovalError:
+            raise
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             raise ApprovalStorageError("Neon approval storage returned an invalid response.") from exc
 
@@ -187,6 +189,8 @@ class NeonApprovalStore:
             if row["user_id"] != user_id:
                 raise ApprovalError("Approval not found, expired, or already decided.")
             return _public(row)
+        except ApprovalError:
+            raise
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             raise ApprovalStorageError("Neon approval storage returned an invalid response.") from exc
 
