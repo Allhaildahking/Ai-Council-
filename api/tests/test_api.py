@@ -36,7 +36,7 @@ def authenticated_test_dependencies(monkeypatch):
                 "decision_at": None, "approval_token": token, "user_id": user_id,
             }
             self.records[approval_id] = record
-            return dict(record)
+            return {k: v for k, v in record.items() if k != "user_id"}
 
         async def get(self, *, data_api_url, authorization, approval_id, token, user_id):
             record = self.records.get(approval_id)
