@@ -125,8 +125,8 @@ class NeonApprovalStore:
             if not isinstance(rows, list) or len(rows) != 1:
                 raise ApprovalStorageError("Neon returned an invalid approval response.")
             return _public(rows[0], token=token)
-        except httpx.HTTPError as exc:
-            raise ApprovalStorageError("Neon approval storage is temporarily unavailable.") from exc
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            raise ApprovalStorageError("Neon approval storage returned an invalid response.") from exc
 
     async def get(
         self, *, data_api_url: str, authorization: str, approval_id: str,
@@ -156,8 +156,8 @@ class NeonApprovalStore:
             ):
                 raise ApprovalError("Approval not found or invalid approval token.")
             return _public(row)
-        except httpx.HTTPError as exc:
-            raise ApprovalError("Neon approval storage is temporarily unavailable.") from exc
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            raise ApprovalStorageError("Neon approval storage returned an invalid response.") from exc
 
     async def decide(
         self, *, data_api_url: str, authorization: str, approval_id: str,
@@ -187,8 +187,8 @@ class NeonApprovalStore:
             if row["user_id"] != user_id:
                 raise ApprovalError("Approval not found, expired, or already decided.")
             return _public(row)
-        except httpx.HTTPError as exc:
-            raise ApprovalError("Neon approval storage is temporarily unavailable.") from exc
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            raise ApprovalStorageError("Neon approval storage returned an invalid response.") from exc
 
 
 approval_store = NeonApprovalStore()
