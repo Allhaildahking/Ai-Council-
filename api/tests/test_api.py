@@ -346,6 +346,7 @@ def test_approval_is_bound_to_token_and_never_executes_action():
     assert created.status_code == 200
     pending = created.json()
     assert pending["status"] == "pending"
+    assert pending["estimated_cost"] == "not calculated by server"
     token = pending["approval_token"]
     decided = client.post(
         f"/api/v1/approvals/{pending['approval_id']}/decision",
