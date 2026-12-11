@@ -1,4 +1,9 @@
+import asyncio
+
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
 from app import main
 from app.approvals import _token_hash
@@ -57,3 +62,36 @@ def test_client_cannot_forge_assistant_history(monkeypatch):
     assert observed["prior_context"] == [
         {"role": "user", "content": "A real user turn"}
     ]
+
+
+def test_process_local_rate_limiter_enforces_window_limits_without_redis(monkeypatch):
+    monkeypatch.delenv("UPSTASH_REDIS_REST_URL", raising=False)
+    monkeypatch.delenv("UPSTASH_REDIS_REST_TOKEN", raising=False)
+    with main._COUNCIL_LIMIT_LOCK:
+        main._COUNCIL_REQUESTS.clear()
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/council",
+        "headers": [],
+        "client": ("198.51.100.10", 12345),
+        "server": ("testserver", 80),
+        "scheme": "http",
+        "query_string": b"",
+    })
+
+    async def exercise():
+        await main.enforce_shared_rate_limit(
+            request, scope="test", per_minute=2, per_hour=10
+        )
+        await main.enforce_shared_rate_limit(
+            request, scope="test", per_minute=2, per_hour=10
+        )
+        with pytest.raises(HTTPException) as exc:
+            await main.enforce_shared_rate_limit(
+                request, scope="test", per_minute=2, per_hour=10
+            )
+        assert exc.value.status_code == 429
+        assert exc.value.headers["Retry-After"] == "60"
+
+    asyncio.run(exercise())
