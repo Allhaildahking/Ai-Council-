@@ -308,7 +308,7 @@ async def create_approval(request: ApprovalCreateRequest, http_request: Request,
             authorization=http_request.headers.get("authorization", ""),
             user_id=user["sub"],
             action=request.action, tool_id=request.tool_id, target=request.target,
-            parameters=request.parameters, estimated_cost=request.estimated_cost,
+            parameters=request.parameters, estimated_cost="not calculated by server",
         )
     except ApprovalError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
