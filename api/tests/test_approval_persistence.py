@@ -2,6 +2,7 @@ import asyncio
 import json
 
 import httpx
+import pytest
 
 from app import approvals
 
@@ -64,6 +65,15 @@ def test_neon_approval_round_trip_persists_only_token_hash(monkeypatch):
         assert "capability_token_hash" not in created
         assert state["payload"]["capability_token_hash"] != created["approval_token"]
         assert len(state["payload"]["capability_token_hash"]) == 64
+
+        with pytest.raises(approvals.ApprovalError):
+            await store.get(
+                data_api_url="https://data.example.test/rest/v1",
+                authorization="Bearer test-neon-session",
+                approval_id=created["approval_id"],
+                token=created["approval_token"],
+                user_id="00000000-0000-0000-0000-000000000099",
+            )
 
         verified = await store.get(
             data_api_url="https://data.example.test/rest/v1",
