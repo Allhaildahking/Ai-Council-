@@ -373,6 +373,7 @@ def test_small_talk_runs_one_brief_round_without_redundant_summaries(monkeypatch
     events = asyncio.run(collect())
     assert events[0]["type"] == "session_started"
     assert events[0]["rounds"] == 1
+    assert events[0]["round_cap"] == 1
     assert events[0]["small_talk"] is True
     assert [event["round"] for event in events if event["type"] == "message"] == [1, 1]
     assert not any(event["type"] == "round_summary" for event in events)
