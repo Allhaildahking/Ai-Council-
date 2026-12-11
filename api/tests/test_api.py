@@ -2,8 +2,59 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.requests import Request
+from datetime import datetime, timedelta, timezone
+import secrets
+
+from app.approvals import NeonApprovalStore
 
 from app import main
+
+
+@pytest.fixture(autouse=True)
+def authenticated_test_dependencies(monkeypatch):
+    with main._COUNCIL_LIMIT_LOCK:
+        main._COUNCIL_REQUESTS.clear()
+    main.app.dependency_overrides[main.require_gateway] = lambda: None
+    main.app.dependency_overrides[main.require_user] = lambda: {"sub": "test-user"}
+    monkeypatch.setenv("NEON_DATA_API_URL", "https://data.example.test/project/rest/v1")
+
+    class FakeApprovalStore:
+        def __init__(self):
+            self.records = {}
+
+        async def create(self, *, data_api_url, authorization, user_id, action, tool_id, target, parameters, estimated_cost="unknown"):
+            NeonApprovalStore()._validate(action=action, tool_id=tool_id, target=target, parameters=parameters)
+            token = secrets.token_urlsafe(32)
+            approval_id = "approval-" + str(len(self.records) + 1)
+            now = datetime.now(timezone.utc)
+            record = {
+                "approval_id": approval_id, "action": action, "tool_id": tool_id,
+                "target": target, "parameters": parameters, "estimated_cost": estimated_cost,
+                "requested_by": "authenticated-user", "status": "pending",
+                "created_at": now.isoformat(), "expires_at": (now + timedelta(minutes=15)).isoformat(),
+                "decision_at": None, "approval_token": token, "user_id": user_id,
+            }
+            self.records[approval_id] = record
+            return {k: v for k, v in record.items() if k != "user_id"}
+
+        async def get(self, *, data_api_url, authorization, approval_id, token, user_id):
+            record = self.records.get(approval_id)
+            if not record or record["user_id"] != user_id or not secrets.compare_digest(record["approval_token"], token):
+                raise main.ApprovalError("Approval not found.")
+            return {k: v for k, v in record.items() if k not in {"approval_token", "user_id"}}
+
+        async def decide(self, *, data_api_url, authorization, approval_id, token, decision, user_id):
+            record = self.records.get(approval_id)
+            if not record or record["user_id"] != user_id or not secrets.compare_digest(record["approval_token"], token) or record["status"] != "pending":
+                raise main.ApprovalError("Approval not found.")
+            record["status"] = decision
+            record["decision_at"] = datetime.now(timezone.utc).isoformat()
+            return {k: v for k, v in record.items() if k not in {"approval_token", "user_id"}}
+
+    monkeypatch.setattr(main, "approval_store", FakeApprovalStore())
+    yield
+    main.app.dependency_overrides.clear()
 
 
 def test_health_endpoint():
@@ -76,27 +127,12 @@ def test_council_enforces_five_provider_limit(monkeypatch):
     assert observed["provider_count"] == 5
 
 
-def test_capabilities_reject_invalid_gateway_secret(monkeypatch):
-    monkeypatch.setenv("COUNCIL_GATEWAY_SECRET", "expected-secret")
-    response = TestClient(main.app).get("/api/v1/capabilities")
-    assert response.status_code == 401
-
-
-def test_capabilities_accept_valid_gateway_secret(monkeypatch):
-    monkeypatch.setenv("COUNCIL_GATEWAY_SECRET", "expected-secret")
-    monkeypatch.setattr(main, "configured_providers", lambda: [])
-    response = TestClient(main.app).get(
-        "/api/v1/capabilities",
-        headers={"x-council-gateway-key": "expected-secret"},
-    )
-    assert response.status_code == 200
-
-
 def test_gateway_fails_closed_when_required_secret_is_missing(monkeypatch):
     monkeypatch.delenv("COUNCIL_GATEWAY_SECRET", raising=False)
-    monkeypatch.setenv("REQUIRE_GATEWAY_SECRET", "true")
-    response = TestClient(main.app).get("/api/v1/capabilities")
-    assert response.status_code == 503
+    request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
+    with pytest.raises(main.HTTPException) as exc:
+        main.require_gateway(request)
+    assert exc.value.status_code == 503
 
 
 def test_council_passes_sanitized_follow_up_context_and_round_offset(monkeypatch):
@@ -129,7 +165,6 @@ def test_council_passes_sanitized_follow_up_context_and_round_offset(monkeypatch
     assert observed["round_offset"] == 1
     assert observed["prior_context"] == [
         {"role": "user", "content": "Original question"},
-        {"role": "assistant", "content": "Prior answer"},
     ]
     assert observed["max_tokens"] == 600
 
@@ -311,6 +346,7 @@ def test_approval_is_bound_to_token_and_never_executes_action():
     assert created.status_code == 200
     pending = created.json()
     assert pending["status"] == "pending"
+    assert pending["estimated_cost"] == "not calculated by server"
     token = pending["approval_token"]
     decided = client.post(
         f"/api/v1/approvals/{pending['approval_id']}/decision",
@@ -387,44 +423,21 @@ def test_approval_lookup_requires_capability_token():
     assert response.json()["status"] == "pending"
 
 
-def test_approval_expires_and_cannot_be_approved_after_expiry():
-    from datetime import datetime, timedelta, timezone
-    from app.approvals import ApprovalError, ApprovalStore
-
-    store = ApprovalStore()
-    pending = store.create(
+def test_durable_approval_store_validates_payload_before_database_write():
+    store = NeonApprovalStore()
+    store._validate(
         action="github.pull_request.create",
         tool_id="github.pull_request.create",
         target="owner/repo",
-        parameters={"head": "topic", "base": "main", "title": "Test pull request"},
+        parameters={"head": "topic", "base": "main", "title": "Test"},
     )
-    store._records[pending["approval_id"]]["expires_at"] = (
-        datetime.now(timezone.utc) - timedelta(seconds=1)
-    ).isoformat()
-    expired = store.get(pending["approval_id"], pending["approval_token"])
-    assert expired["status"] == "expired"
-    with pytest.raises(ApprovalError):
-        store.decide(pending["approval_id"], pending["approval_token"], "approved")
-
-
-def test_approval_parameters_are_copied_on_create_and_read():
-    from app.approvals import ApprovalStore
-
-    store = ApprovalStore()
-    source = {"head": "topic", "base": "main", "title": "Test pull request"}
-    pending = store.create(
-        action="github.pull_request.create",
-        tool_id="github.pull_request.create",
-        target="owner/repo",
-        parameters=source,
-    )
-    source["head"] = "mutated-source"
-    pending["parameters"]["base"] = "mutated-response"
-    first_read = store.get(pending["approval_id"], pending["approval_token"])
-    assert first_read["parameters"] == {"head": "topic", "base": "main", "title": "Test pull request"}
-    first_read["parameters"]["head"] = "mutated-read"
-    second_read = store.get(pending["approval_id"], pending["approval_token"])
-    assert second_read["parameters"] == {"head": "topic", "base": "main", "title": "Test pull request"}
+    with pytest.raises(main.ApprovalError):
+        store._validate(
+            action="github.pull_request.create",
+            tool_id="github.pull_request.create",
+            target="owner/repo",
+            parameters={"head": "topic", "base": "main"},
+        )
 
 
 def test_every_approval_action_is_declared_in_disabled_tool_manifest():

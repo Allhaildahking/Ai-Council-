@@ -2,6 +2,9 @@ import asyncio
 import json
 import os
 import secrets
+import threading
+import time
+from collections import defaultdict, deque
 
 import httpx
 
@@ -10,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
-from app.approvals import ApprovalError, approval_store
+from app.approvals import ApprovalError, ApprovalStorageError, approval_store
 from app.auth import require_user
 from app.orchestrator import run_council
 from app.providers import configured_providers
@@ -29,15 +32,132 @@ app.add_middleware(
 
 COUNCIL_MODES = ["debate", "open_council", "research", "expert", "decision", "autonomous", "trading_council"]
 
+# Distributed rate limiting is used when Upstash Redis is configured.
+# The process-local fallback keeps development usable but is not multi-worker safe.
+_COUNCIL_LIMIT_LOCK = threading.Lock()
+_COUNCIL_REQUESTS: dict[str, deque[float]] = defaultdict(deque)
+_UPSTASH_LIMIT_SCRIPT = """
+local key = KEYS[1]
+local now = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+local limit = tonumber(ARGV[3])
+local member = ARGV[4]
+redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+local count = redis.call('ZCARD', key)
+if count >= limit then
+  local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+  return {0, math.max(1, tonumber(oldest[2]) + window - now)}
+end
+redis.call('ZADD', key, now, member)
+redis.call('PEXPIRE', key, window)
+return {1, 0}
+"""
+
+
+def _client_key(request: Request) -> str:
+    # request.client is populated by the ASGI server's proxy-header middleware
+    # when the proxy is trusted; do not blindly trust user-supplied X-Forwarded-For.
+    return request.client.host if request.client else "unknown"
+
+
+async def _consume_upstash(key: str, limit: int, window_ms: int) -> int | None:
+    redis_url = os.getenv("UPSTASH_REDIS_REST_URL", "").strip().rstrip("/")
+    redis_token = os.getenv("UPSTASH_REDIS_REST_TOKEN", "").strip()
+    if not redis_url or not redis_token:
+        return None
+    now_ms = int(time.time() * 1000)
+    command = [
+        "EVAL", _UPSTASH_LIMIT_SCRIPT, "1", key, str(now_ms),
+        str(window_ms), str(limit), secrets.token_urlsafe(18),
+    ]
+    try:
+        async with httpx.AsyncClient(timeout=3.0, follow_redirects=False) as client:
+            response = await client.post(
+                redis_url,
+                json=command,
+                headers={"Authorization": f"Bearer {redis_token}"},
+            )
+        response.raise_for_status()
+        payload = response.json()
+        result = payload.get("result") if isinstance(payload, dict) else None
+        if not isinstance(result, list) or len(result) != 2:
+            raise RuntimeError("Invalid Redis rate-limit response.")
+        if int(result[0]) != 1:
+            return max(1, (int(result[1]) + 999) // 1000)
+        return 0
+    except (httpx.HTTPError, ValueError, TypeError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Shared rate limiting is temporarily unavailable.",
+        ) from exc
+
+
+async def enforce_shared_rate_limit(
+    request: Request, *, scope: str, per_minute: int, per_hour: int
+) -> None:
+    client_key = _client_key(request)
+    redis_url = os.getenv("UPSTASH_REDIS_REST_URL", "").strip()
+    redis_token = os.getenv("UPSTASH_REDIS_REST_TOKEN", "").strip()
+    if bool(redis_url) != bool(redis_token):
+        raise HTTPException(status_code=503, detail="Shared rate limiter configuration is incomplete.")
+    redis_configured = bool(redis_url and redis_token)
+    if redis_configured and not redis_url.startswith("https://"):
+        raise HTTPException(status_code=503, detail="Shared rate limiter must use HTTPS.")
+    if redis_configured:
+        for limit, window in ((per_minute, 60_000), (per_hour, 3_600_000)):
+            retry_after = await _consume_upstash(
+                f"ai-council:ratelimit:{scope}:{client_key}:{window}",
+                limit,
+                window,
+            )
+            if retry_after:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Request rate limit reached. Please wait before retrying.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+        return
+
+    now = time.monotonic()
+    bucket_key = f"{scope}:{client_key}"
+    with _COUNCIL_LIMIT_LOCK:
+        starts = _COUNCIL_REQUESTS.get(bucket_key)
+        if starts is None:
+            if len(_COUNCIL_REQUESTS) >= 5000:
+                stale = [
+                    key for key, values in _COUNCIL_REQUESTS.items()
+                    if not values or values[-1] <= now - 3600
+                ]
+                for key in stale:
+                    _COUNCIL_REQUESTS.pop(key, None)
+            if len(_COUNCIL_REQUESTS) >= 5000:
+                raise HTTPException(status_code=503, detail="Rate limiter capacity reached.")
+            starts = _COUNCIL_REQUESTS[bucket_key]
+        while starts and starts[0] <= now - 3600:
+            starts.popleft()
+        minute_count = sum(1 for started in starts if started > now - 60)
+        if minute_count >= per_minute or len(starts) >= per_hour:
+            retry_after = 60 if minute_count >= per_minute else 3600
+            raise HTTPException(
+                status_code=429,
+                detail="Request rate limit reached. Please wait before retrying.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        starts.append(now)
+        if len(_COUNCIL_REQUESTS) > 5000:
+            stale = [
+                key for key, values in _COUNCIL_REQUESTS.items()
+                if not values or values[-1] <= now - 3600
+            ]
+            for key in stale:
+                _COUNCIL_REQUESTS.pop(key, None)
+
 
 def require_gateway(request: Request):
     expected = os.getenv("COUNCIL_GATEWAY_SECRET", "").strip()
-    required = os.getenv("REQUIRE_GATEWAY_SECRET", "false").lower() == "true"
     supplied = request.headers.get("x-council-gateway-key", "")
     if not expected:
-        if required:
-            raise HTTPException(status_code=503, detail="Council gateway authentication is not configured.")
-        return
+        raise HTTPException(status_code=503, detail="Council gateway authentication is not configured.")
     if not secrets.compare_digest(supplied, expected):
         raise HTTPException(status_code=401, detail="Invalid gateway credentials.")
 
@@ -137,6 +257,7 @@ async def tools_manifest(_: None = Depends(require_gateway)):
 
 @app.post("/mcp")
 async def mcp_endpoint(request: Request, _: None = Depends(require_gateway)):
+    await enforce_shared_rate_limit(request, scope="mcp", per_minute=30, per_hour=200)
     origin = request.headers.get("origin")
     if origin and origin not in origins:
         raise HTTPException(status_code=403, detail="MCP origin is not allowed.")
@@ -171,41 +292,73 @@ async def mcp_endpoint(request: Request, _: None = Depends(require_gateway)):
     )
     return JSONResponse(response, status_code=status_code)
 
+def approval_data_api_url() -> str:
+    url = os.getenv("NEON_DATA_API_URL", "").strip().rstrip("/")
+    if not url.startswith("https://"):
+        raise HTTPException(status_code=503, detail="Neon approval storage is not configured.")
+    return url
+
+
 @app.post("/api/v1/approvals")
-async def create_approval(request: ApprovalCreateRequest, _: None = Depends(require_gateway)):
+async def create_approval(request: ApprovalCreateRequest, http_request: Request, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
+    await enforce_shared_rate_limit(http_request, scope="approval-create", per_minute=10, per_hour=50)
     try:
-        return approval_store.create(
+        return await approval_store.create(
+            data_api_url=approval_data_api_url(),
+            authorization=http_request.headers.get("authorization", ""),
+            user_id=user["sub"],
             action=request.action, tool_id=request.tool_id, target=request.target,
-            parameters=request.parameters, estimated_cost=request.estimated_cost,
-            requested_by=request.requested_by,
+            parameters=request.parameters, estimated_cost="not calculated by server",
         )
     except ApprovalError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ApprovalStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
 
 @app.post("/api/v1/approvals/{approval_id}/verify")
-async def get_approval(approval_id: str, request: ApprovalTokenRequest, _: None = Depends(require_gateway)):
+async def get_approval(approval_id: str, request: ApprovalTokenRequest, http_request: Request, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
+    await enforce_shared_rate_limit(http_request, scope="approval-read", per_minute=20, per_hour=100)
     try:
-        return approval_store.get(approval_id, request.approval_token)
+        return await approval_store.get(
+            data_api_url=approval_data_api_url(),
+            authorization=http_request.headers.get("authorization", ""),
+            approval_id=approval_id, token=request.approval_token, user_id=user["sub"],
+        )
     except ApprovalError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=404, detail="Approval not found or invalid approval token.") from exc
+    except ApprovalStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
 
 @app.post("/api/v1/approvals/{approval_id}/decision")
-async def decide_approval(approval_id: str, request: ApprovalDecisionRequest, _: None = Depends(require_gateway)):
+async def decide_approval(approval_id: str, request: ApprovalDecisionRequest, http_request: Request, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
+    await enforce_shared_rate_limit(http_request, scope="approval-decision", per_minute=10, per_hour=40)
     try:
-        return approval_store.decide(approval_id, request.approval_token, request.decision)
+        return await approval_store.decide(
+            data_api_url=approval_data_api_url(),
+            authorization=http_request.headers.get("authorization", ""),
+            approval_id=approval_id, token=request.approval_token,
+            decision=request.decision, user_id=user["sub"],
+        )
     except ApprovalError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail="Approval not found, expired, or already decided.") from exc
+    except ApprovalStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 @app.post("/api/v1/council")
-async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
+async def council(request: CouncilRequest, http_request: Request, _: None = Depends(require_gateway)):
+    await enforce_shared_rate_limit(http_request, scope="council", per_minute=6, per_hour=30)
     if request.round_offset + request.rounds > 5:
         raise HTTPException(status_code=422, detail="The Council supports a maximum of five rounds per session.")
     safe_context = []
     for item in request.prior_context:
         role = item.get("role")
         content = item.get("content", "")
-        if role in ("user", "assistant") and isinstance(content, str) and content.strip():
-            safe_context.append({"role": role, "content": content[:6000]})
+        # Client-supplied assistant turns are forgeable. Only accept user-authored
+        # context; trusted assistant history must be loaded from server storage.
+        if role == "user" and isinstance(content, str) and content.strip():
+            safe_context.append({"role": "user", "content": content[:6000]})
     providers = configured_providers()[:5]
     allowed_roles = {"Generalist", "Skeptic", "Strategist", "Scriptwriter", "Code Auditor", "Risk Manager", "Researcher", "Moderator"}
     allowed_vendors = {
