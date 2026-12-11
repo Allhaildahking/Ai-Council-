@@ -32,12 +32,10 @@ COUNCIL_MODES = ["debate", "open_council", "research", "expert", "decision", "au
 
 def require_gateway(request: Request):
     expected = os.getenv("COUNCIL_GATEWAY_SECRET", "").strip()
-    required = os.getenv("REQUIRE_GATEWAY_SECRET", "false").lower() == "true"
+    required = True
     supplied = request.headers.get("x-council-gateway-key", "")
     if not expected:
-        if required:
-            raise HTTPException(status_code=503, detail="Council gateway authentication is not configured.")
-        return
+        raise HTTPException(status_code=503, detail="Council gateway authentication is not configured.")
     if not secrets.compare_digest(supplied, expected):
         raise HTTPException(status_code=401, detail="Invalid gateway credentials.")
 
@@ -172,27 +170,28 @@ async def mcp_endpoint(request: Request, _: None = Depends(require_gateway)):
     return JSONResponse(response, status_code=status_code)
 
 @app.post("/api/v1/approvals")
-async def create_approval(request: ApprovalCreateRequest, _: None = Depends(require_gateway)):
+async def create_approval(request: ApprovalCreateRequest, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
     try:
         return approval_store.create(
+            user_id=user["sub"],
             action=request.action, tool_id=request.tool_id, target=request.target,
             parameters=request.parameters, estimated_cost=request.estimated_cost,
-            requested_by=request.requested_by,
+            requested_by="authenticated-user",
         )
     except ApprovalError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 @app.post("/api/v1/approvals/{approval_id}/verify")
-async def get_approval(approval_id: str, request: ApprovalTokenRequest, _: None = Depends(require_gateway)):
+async def get_approval(approval_id: str, request: ApprovalTokenRequest, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
     try:
-        return approval_store.get(approval_id, request.approval_token)
+        return approval_store.get(approval_id, request.approval_token, user_id=user["sub"])
     except ApprovalError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 @app.post("/api/v1/approvals/{approval_id}/decision")
-async def decide_approval(approval_id: str, request: ApprovalDecisionRequest, _: None = Depends(require_gateway)):
+async def decide_approval(approval_id: str, request: ApprovalDecisionRequest, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
     try:
-        return approval_store.decide(approval_id, request.approval_token, request.decision)
+        return approval_store.decide(approval_id, request.approval_token, request.decision, user_id=user["sub"])
     except ApprovalError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -204,8 +203,10 @@ async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
     for item in request.prior_context:
         role = item.get("role")
         content = item.get("content", "")
-        if role in ("user", "assistant") and isinstance(content, str) and content.strip():
-            safe_context.append({"role": role, "content": content[:6000]})
+        # Client-supplied assistant turns are forgeable. Only accept user-authored
+        # context; trusted assistant history must be loaded from server storage.
+        if role == "user" and isinstance(content, str) and content.strip():
+            safe_context.append({"role": "user", "content": content[:6000]})
     providers = configured_providers()[:5]
     allowed_roles = {"Generalist", "Skeptic", "Strategist", "Scriptwriter", "Code Auditor", "Risk Manager", "Researcher", "Moderator"}
     allowed_vendors = {
