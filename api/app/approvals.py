@@ -52,7 +52,7 @@ class ApprovalStore:
     def create(
         self,
         *,
-        user_id: str,
+        user_id: str = "local-test",
         action: str,
         tool_id: str,
         target: str,
@@ -102,7 +102,7 @@ class ApprovalStore:
             self._records[approval_id] = record
         return self._public(record, include_token=True)
 
-    def decide(self, approval_id: str, token: str, decision: str, *, user_id: str) -> dict[str, Any]:
+    def decide(self, approval_id: str, token: str, decision: str, *, user_id: str = "local-test") -> dict[str, Any]:
         if decision not in {"approved", "rejected"}:
             raise ApprovalError("Decision must be approved or rejected.")
         with self._lock:
