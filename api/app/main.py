@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
-from app.approvals import ApprovalError, approval_store
+from app.approvals import ApprovalError, ApprovalStorageError, approval_store
 from app.auth import require_user
 from app.orchestrator import run_council
 from app.providers import configured_providers
@@ -199,31 +199,56 @@ async def mcp_endpoint(request: Request, _: None = Depends(require_gateway)):
     )
     return JSONResponse(response, status_code=status_code)
 
+def approval_data_api_url() -> str:
+    url = os.getenv("NEON_DATA_API_URL", "").strip().rstrip("/")
+    if not url.startswith("https://"):
+        raise HTTPException(status_code=503, detail="Neon approval storage is not configured.")
+    return url
+
+
 @app.post("/api/v1/approvals")
-async def create_approval(request: ApprovalCreateRequest, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
+async def create_approval(request: ApprovalCreateRequest, http_request: Request, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
     try:
-        return approval_store.create(
+        return await approval_store.create(
+            data_api_url=approval_data_api_url(),
+            authorization=http_request.headers.get("authorization", ""),
             user_id=user["sub"],
             action=request.action, tool_id=request.tool_id, target=request.target,
             parameters=request.parameters, estimated_cost=request.estimated_cost,
-            requested_by="authenticated-user",
         )
     except ApprovalError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ApprovalStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
 
 @app.post("/api/v1/approvals/{approval_id}/verify")
-async def get_approval(approval_id: str, request: ApprovalTokenRequest, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
+async def get_approval(approval_id: str, request: ApprovalTokenRequest, http_request: Request, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
     try:
-        return approval_store.get(approval_id, request.approval_token, user_id=user["sub"])
+        return await approval_store.get(
+            data_api_url=approval_data_api_url(),
+            authorization=http_request.headers.get("authorization", ""),
+            approval_id=approval_id, token=request.approval_token, user_id=user["sub"],
+        )
     except ApprovalError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=404, detail="Approval not found or invalid approval token.") from exc
+    except ApprovalStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
 
 @app.post("/api/v1/approvals/{approval_id}/decision")
-async def decide_approval(approval_id: str, request: ApprovalDecisionRequest, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
+async def decide_approval(approval_id: str, request: ApprovalDecisionRequest, http_request: Request, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
     try:
-        return approval_store.decide(approval_id, request.approval_token, request.decision, user_id=user["sub"])
+        return await approval_store.decide(
+            data_api_url=approval_data_api_url(),
+            authorization=http_request.headers.get("authorization", ""),
+            approval_id=approval_id, token=request.approval_token,
+            decision=request.decision, user_id=user["sub"],
+        )
     except ApprovalError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail="Approval not found, expired, or already decided.") from exc
+    except ApprovalStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 @app.post("/api/v1/council")
 async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
