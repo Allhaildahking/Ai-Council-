@@ -148,7 +148,7 @@ async def run_council(
     small_talk = _is_small_talk_prompt(prompt)
     effective_rounds = 1 if small_talk else rounds
     transcript: list[dict[str, str]] = list(prior_context or []) + [{"role": "user", "content": prompt}]
-    yield {"type": "session_started", "mode": mode, "models": [p["name"] for p in providers], "rounds": effective_rounds, "small_talk": small_talk}
+    yield {"type": "session_started", "mode": mode, "models": [p["name"] for p in providers], "rounds": effective_rounds, "round_cap": total_rounds, "small_talk": small_talk}
     successful_providers: list[dict[str, Any]] = []
     total_rounds = round_offset + effective_rounds
     for round_number in range(round_offset + 1, total_rounds + 1):
