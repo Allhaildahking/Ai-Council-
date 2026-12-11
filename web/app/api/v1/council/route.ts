@@ -4,17 +4,6 @@ export const dynamic = "force-dynamic";
 
 const MAX_COUNCIL_BODY_BYTES = 256 * 1024;
 
-const councilStarts: number[] = [];
-function consumeCouncilSlot(): number | null {
-  const now = Date.now();
-  while (councilStarts.length && councilStarts[0] <= now - 60 * 60 * 1000) councilStarts.shift();
-  const minuteStarts = councilStarts.filter(time => time > now - 60 * 1000);
-  if (minuteStarts.length >= 6) return Math.max(1, Math.ceil((minuteStarts[0] + 60 * 1000 - now) / 1000));
-  if (councilStarts.length >= 30) return Math.max(1, Math.ceil((councilStarts[0] + 60 * 60 * 1000 - now) / 1000));
-  councilStarts.push(now);
-  return null;
-}
-
 async function readLimitedBody(request: NextRequest, limit: number): Promise<Uint8Array | null> {
   if (!request.body) return new Uint8Array();
   const reader = request.body.getReader();
@@ -68,14 +57,6 @@ export async function POST(request: NextRequest) {
     }
   } catch {
     return Response.json({ detail: "Council request contains invalid JSON." }, { status: 400 });
-  }
-
-  const retryAfter = consumeCouncilSlot();
-  if (retryAfter !== null) {
-    return Response.json(
-      { detail: "The shared prototype request limit has been reached. Please wait before starting another council." },
-      { status: 429, headers: { "Retry-After": String(retryAfter), "Cache-Control": "no-store" } },
-    );
   }
 
   const base = (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "https://ai-council-api-rqsy.onrender.com").replace(/\/+$/, "");
