@@ -96,10 +96,13 @@ async def enforce_shared_rate_limit(
     request: Request, *, scope: str, per_minute: int, per_hour: int
 ) -> None:
     client_key = _client_key(request)
-    redis_configured = bool(
-        os.getenv("UPSTASH_REDIS_REST_URL", "").strip()
-        and os.getenv("UPSTASH_REDIS_REST_TOKEN", "").strip()
-    )
+    redis_url = os.getenv("UPSTASH_REDIS_REST_URL", "").strip()
+    redis_token = os.getenv("UPSTASH_REDIS_REST_TOKEN", "").strip()
+    if bool(redis_url) != bool(redis_token):
+        raise HTTPException(status_code=503, detail="Shared rate limiter configuration is incomplete.")
+    redis_configured = bool(redis_url and redis_token)
+    if redis_configured and not redis_url.startswith("https://"):
+        raise HTTPException(status_code=503, detail="Shared rate limiter must use HTTPS.")
     if redis_configured:
         for limit, window in ((per_minute, 60_000), (per_hour, 3_600_000)):
             retry_after = await _consume_upstash(
