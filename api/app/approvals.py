@@ -52,6 +52,7 @@ class ApprovalStore:
     def create(
         self,
         *,
+        user_id: str,
         action: str,
         tool_id: str,
         target: str,
@@ -76,6 +77,7 @@ class ApprovalStore:
         token = secrets.token_urlsafe(32)
         record = {
             "approval_id": approval_id,
+            "user_id": user_id,
             "token": token,
             "action": action,
             "tool_id": tool_id,
@@ -100,12 +102,12 @@ class ApprovalStore:
             self._records[approval_id] = record
         return self._public(record, include_token=True)
 
-    def decide(self, approval_id: str, token: str, decision: str) -> dict[str, Any]:
+    def decide(self, approval_id: str, token: str, decision: str, *, user_id: str) -> dict[str, Any]:
         if decision not in {"approved", "rejected"}:
             raise ApprovalError("Decision must be approved or rejected.")
         with self._lock:
             record = self._records.get(approval_id)
-            if not record or not secrets.compare_digest(record["token"], token):
+            if not record or record["user_id"] != user_id or not secrets.compare_digest(record["token"], token):
                 raise ApprovalError("Approval not found or invalid approval token.")
             self._expire(record)
             if record["status"] != "pending":
@@ -114,7 +116,7 @@ class ApprovalStore:
             record["decision_at"] = datetime.now(timezone.utc).isoformat()
             return self._public(record)
 
-    def get(self, approval_id: str, token: str) -> dict[str, Any]:
+    def get(self, approval_id: str, token: str, *, user_id: str) -> dict[str, Any]:
         with self._lock:
             record = self._records.get(approval_id)
             if not record or not secrets.compare_digest(record["token"], token):
