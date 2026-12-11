@@ -1,6 +1,13 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app import main
+
+
+@pytest.fixture(autouse=True)
+def configure_test_gateway(monkeypatch):
+    monkeypatch.setenv("COUNCIL_GATEWAY_SECRET", "test-secret")
+
 
 CLIENT_META = {
     "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -12,6 +19,7 @@ CLIENT_META = {
 def mcp_request(method, params=None, request_id=1, name=None, **header_overrides):
     headers = {
         "Accept": "application/json, text/event-stream",
+        "x-council-gateway-key": "test-secret",
         "MCP-Protocol-Version": "2026-07-28",
         "Mcp-Method": method,
     }
