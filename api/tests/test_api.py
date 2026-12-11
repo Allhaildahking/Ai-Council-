@@ -9,6 +9,8 @@ from app import main
 
 @pytest.fixture(autouse=True)
 def authenticated_test_dependencies():
+    with main._COUNCIL_LIMIT_LOCK:
+        main._COUNCIL_REQUESTS.clear()
     main.app.dependency_overrides[main.require_gateway] = lambda: None
     main.app.dependency_overrides[main.require_user] = lambda: {"sub": "test-user"}
     yield
