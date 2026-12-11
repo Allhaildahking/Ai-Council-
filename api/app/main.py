@@ -118,7 +118,18 @@ async def enforce_shared_rate_limit(
     now = time.monotonic()
     bucket_key = f"{scope}:{client_key}"
     with _COUNCIL_LIMIT_LOCK:
-        starts = _COUNCIL_REQUESTS[bucket_key]
+        starts = _COUNCIL_REQUESTS.get(bucket_key)
+        if starts is None:
+            if len(_COUNCIL_REQUESTS) >= 5000:
+                stale = [
+                    key for key, values in _COUNCIL_REQUESTS.items()
+                    if not values or values[-1] <= now - 3600
+                ]
+                for key in stale:
+                    _COUNCIL_REQUESTS.pop(key, None)
+            if len(_COUNCIL_REQUESTS) >= 5000:
+                raise HTTPException(status_code=503, detail="Rate limiter capacity reached.")
+            starts = _COUNCIL_REQUESTS[bucket_key]
         while starts and starts[0] <= now - 3600:
             starts.popleft()
         minute_count = sum(1 for started in starts if started > now - 60)
@@ -131,7 +142,10 @@ async def enforce_shared_rate_limit(
             )
         starts.append(now)
         if len(_COUNCIL_REQUESTS) > 5000:
-            stale = [key for key, values in _COUNCIL_REQUESTS.items() if not values]
+            stale = [
+                key for key, values in _COUNCIL_REQUESTS.items()
+                if not values or values[-1] <= now - 3600
+            ]
             for key in stale:
                 _COUNCIL_REQUESTS.pop(key, None)
 
