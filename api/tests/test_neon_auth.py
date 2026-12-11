@@ -1,18 +1,17 @@
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app import auth, main
 
 
 def test_neon_auth_me_requires_bearer_token(monkeypatch):
-    monkeypatch.setenv("NEON_AUTH_URL", "https://auth.example.test/project/auth")
-    monkeypatch.setenv("NEON_AUTH_JWKS_URL", "https://auth.example.test/project/auth/.well-known/jwks.json")
+    monkeypatch.setenv("NEON_DATA_API_URL", "https://data.example.test/project/rest/v1")
     response = TestClient(main.app).get("/api/v1/auth/me")
     assert response.status_code == 401
 
 
 def test_neon_auth_me_fails_closed_when_not_configured(monkeypatch):
-    monkeypatch.delenv("NEON_AUTH_URL", raising=False)
-    monkeypatch.delenv("NEON_AUTH_JWKS_URL", raising=False)
+    monkeypatch.delenv("NEON_DATA_API_URL", raising=False)
     response = TestClient(main.app).get(
         "/api/v1/auth/me",
         headers={"Authorization": "Bearer fake-token"},
@@ -20,45 +19,50 @@ def test_neon_auth_me_fails_closed_when_not_configured(monkeypatch):
     assert response.status_code == 503
 
 
-def test_neon_auth_me_rejects_malformed_token(monkeypatch):
-    monkeypatch.setenv("NEON_AUTH_URL", "https://auth.example.test/project/auth")
-    monkeypatch.setenv("NEON_AUTH_JWKS_URL", "https://auth.example.test/project/auth/.well-known/jwks.json")
+def test_neon_auth_me_returns_only_data_api_verified_identity(monkeypatch):
+    user_id = "00000000-0000-0000-0000-000000000001"
+    monkeypatch.setenv("NEON_DATA_API_URL", "https://data.example.test/project/rest/v1")
+    observed = {}
 
-    async def fake_fetch_jwks(_url):
-        return {"keys": []}
+    async def fake_lookup(url, authorization):
+        observed["url"] = url
+        observed["authorization"] = authorization
+        return user_id
 
-    monkeypatch.setattr(auth, "_fetch_jwks", fake_fetch_jwks)
+    monkeypatch.setattr(auth, "_lookup_user_id", fake_lookup)
     response = TestClient(main.app).get(
         "/api/v1/auth/me",
-        headers={"Authorization": "Bearer not.a.jwt"},
+        headers={"Authorization": "Bearer signed-neon-token"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": user_id,
+        "email": None,
+        "name": None,
+        "email_verified": None,
+    }
+    assert observed["url"] == "https://data.example.test/project/rest/v1"
+    assert observed["authorization"] == "Bearer signed-neon-token"
+
+
+def test_neon_auth_me_rejects_invalid_session(monkeypatch):
+    monkeypatch.setenv("NEON_DATA_API_URL", "https://data.example.test/project/rest/v1")
+
+    async def reject(_url, _authorization):
+        raise HTTPException(status_code=401, detail="Invalid or expired Neon session.")
+
+    monkeypatch.setattr(auth, "_lookup_user_id", reject)
+    response = TestClient(main.app).get(
+        "/api/v1/auth/me",
+        headers={"Authorization": "Bearer invalid"},
     )
     assert response.status_code == 401
 
 
-def test_neon_auth_issuer_must_be_https():
-    try:
-        auth._issuer_from_auth_url("http://auth.example.test/auth")
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("HTTP auth URLs must be rejected.")
-
-
-def test_neon_auth_token_rejects_non_rs256_header():
-    import base64
-    import json
-
-    def encode(value):
-        return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
-
-    token = ".".join([
-        encode({"alg": "none", "kid": "test"}),
-        encode({"sub": "00000000-0000-0000-0000-000000000001"}),
-        "AA",
-    ])
-    try:
-        auth.verify_neon_token(token, {"keys": []}, "https://auth.example.test")
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("Unsigned JWTs must be rejected.")
+def test_neon_auth_lookup_rejects_non_https_data_api(monkeypatch):
+    monkeypatch.setenv("NEON_DATA_API_URL", "http://data.example.test/project/rest/v1")
+    response = TestClient(main.app).get(
+        "/api/v1/auth/me",
+        headers={"Authorization": "Bearer token"},
+    )
+    assert response.status_code == 503
