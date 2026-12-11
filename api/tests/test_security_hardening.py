@@ -95,3 +95,35 @@ def test_process_local_rate_limiter_enforces_window_limits_without_redis(monkeyp
         assert exc.value.headers["Retry-After"] == "60"
 
     asyncio.run(exercise())
+
+
+def test_rate_limiter_fails_closed_on_partial_or_insecure_redis_config(monkeypatch):
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/",
+        "headers": [],
+        "client": ("198.51.100.11", 12345),
+        "server": ("testserver", 80),
+        "scheme": "http",
+        "query_string": b"",
+    })
+
+    async def exercise():
+        monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://redis.example.test")
+        monkeypatch.delenv("UPSTASH_REDIS_REST_TOKEN", raising=False)
+        with pytest.raises(HTTPException) as partial:
+            await main.enforce_shared_rate_limit(
+                request, scope="test-partial", per_minute=2, per_hour=10
+            )
+        assert partial.value.status_code == 503
+
+        monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "test-token")
+        monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "http://redis.example.test")
+        with pytest.raises(HTTPException) as insecure:
+            await main.enforce_shared_rate_limit(
+                request, scope="test-insecure", per_minute=2, per_hour=10
+            )
+        assert insecure.value.status_code == 503
+
+    asyncio.run(exercise())
