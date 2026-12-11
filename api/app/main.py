@@ -2,6 +2,9 @@ import asyncio
 import json
 import os
 import secrets
+import threading
+import time
+from collections import defaultdict, deque
 
 import httpx
 
@@ -28,6 +31,33 @@ app.add_middleware(
 )
 
 COUNCIL_MODES = ["debate", "open_council", "research", "expert", "decision", "autonomous", "trading_council"]
+
+# Per-process abuse guard. Production should additionally enforce a shared edge
+# limit (Render/Redis) because this state is not shared across worker instances.
+_COUNCIL_LIMIT_LOCK = threading.Lock()
+_COUNCIL_REQUESTS: dict[str, deque[float]] = defaultdict(deque)
+
+
+def enforce_council_rate_limit(request: Request) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    with _COUNCIL_LIMIT_LOCK:
+        starts = _COUNCIL_REQUESTS[client_ip]
+        while starts and starts[0] <= now - 3600:
+            starts.popleft()
+        minute_count = sum(1 for started in starts if started > now - 60)
+        if minute_count >= 6 or len(starts) >= 30:
+            retry_after = 60 if minute_count >= 6 else 3600
+            raise HTTPException(
+                status_code=429,
+                detail="Council request rate limit reached. Please wait before retrying.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        starts.append(now)
+        if len(_COUNCIL_REQUESTS) > 5000:
+            stale = [ip for ip, values in _COUNCIL_REQUESTS.items() if not values]
+            for ip in stale:
+                _COUNCIL_REQUESTS.pop(ip, None)
 
 
 def require_gateway(request: Request):
@@ -197,6 +227,7 @@ async def decide_approval(approval_id: str, request: ApprovalDecisionRequest, _:
 
 @app.post("/api/v1/council")
 async def council(request: CouncilRequest, _: None = Depends(require_gateway)):
+    enforce_council_rate_limit(request)
     if request.round_offset + request.rounds > 5:
         raise HTTPException(status_code=422, detail="The Council supports a maximum of five rounds per session.")
     safe_context = []
