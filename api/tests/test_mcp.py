@@ -108,6 +108,7 @@ def test_mcp_reports_unsupported_protocol_version():
     response = TestClient(main.app).post(
         "/mcp",
         headers={
+            "x-council-gateway-key": "test-secret",
             "Accept": "application/json, text/event-stream",
             "MCP-Protocol-Version": "2025-11-25",
             "Mcp-Method": "server/discover",
@@ -147,6 +148,7 @@ def test_mcp_requires_both_supported_response_types():
     response = TestClient(main.app).post(
         "/mcp",
         headers={
+            "x-council-gateway-key": "test-secret",
             "Accept": "application/json",
             "MCP-Protocol-Version": "2026-07-28",
             "Mcp-Method": "server/discover",
