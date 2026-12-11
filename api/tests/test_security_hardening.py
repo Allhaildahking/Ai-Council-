@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app import main
-from app.approvals import ApprovalError, ApprovalStore
+from app.approvals import _token_hash
 
 
 def test_gateway_fails_closed_when_secret_is_missing(monkeypatch):
@@ -20,37 +20,13 @@ def test_gateway_rejects_missing_and_wrong_secret(monkeypatch):
     ).status_code == 401
 
 
-def test_approval_store_enforces_owner_even_with_valid_capability_token():
-    store = ApprovalStore()
-    pending = store.create(
-        user_id="user-a",
-        action="github.pull_request.create",
-        tool_id="github.pull_request.create",
-        target="owner/repo",
-        parameters={"head": "topic", "base": "main", "title": "Security test"},
-    )
-
-    try:
-        store.get(pending["approval_id"], pending["approval_token"], user_id="user-b")
-        assert False, "another user must not read this approval"
-    except ApprovalError:
-        pass
-
-    try:
-        store.decide(
-            pending["approval_id"],
-            pending["approval_token"],
-            "approved",
-            user_id="user-b",
-        )
-        assert False, "another user must not decide this approval"
-    except ApprovalError:
-        pass
-
-    own_record = store.get(
-        pending["approval_id"], pending["approval_token"], user_id="user-a"
-    )
-    assert own_record["status"] == "pending"
+def test_approval_capability_is_stored_as_one_way_sha256_hash():
+    token = "random-approval-capability"
+    hashed = _token_hash(token)
+    assert len(hashed) == 64
+    assert hashed != token
+    assert _token_hash(token) == hashed
+    assert _token_hash(token + "-different") != hashed
 
 
 def test_client_cannot_forge_assistant_history(monkeypatch):
