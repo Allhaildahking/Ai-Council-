@@ -25,6 +25,7 @@ class FakeSessionStore:
     async def create(self, *, data_api_url, authorization, payload):
         row = {
             "id": SESSION_ID,
+            "version": 1,
             **payload,
             "owner": authorization,
             "created_at": datetime.now(timezone.utc).isoformat(),
@@ -44,7 +45,11 @@ class FakeSessionStore:
         row = self.records.get(session_id)
         if not row or row["owner"] != authorization:
             raise main.SessionNotFoundError("not found")
+        expected_version = payload.pop("expected_version", None)
+        if expected_version != row["version"]:
+            raise main.SessionConflictError("stale session version")
         row.update(payload)
+        row["version"] += 1
         row["updated_at"] = datetime.now(timezone.utc).isoformat()
         row["last_active_at"] = row["updated_at"]
         return {key: value for key, value in row.items() if key != "owner"}
@@ -102,7 +107,7 @@ def test_session_create_list_update_and_delete(session_client):
     updated = client.patch(
         f"/api/v1/sessions/{SESSION_ID}",
         headers=headers,
-        json={"title": "Final research", "status": "completed"},
+        json={"expected_version": 1, "title": "Final research", "status": "completed"},
     )
     assert updated.status_code == 200
     assert updated.json()["title"] == "Final research"
@@ -187,4 +192,35 @@ def test_session_update_requires_optimistic_version(session_client):
         json={"title": "Update without version"},
     )
     assert response.status_code == 422
+
+def test_stale_session_update_returns_conflict_without_overwriting(session_client):
+    client, _ = session_client
+    headers = {"Authorization": "Bearer user-a"}
+    created = client.post(
+        "/api/v1/sessions",
+        headers=headers,
+        json={"title": "Initial title"},
+    )
+    assert created.status_code == 200
+    assert created.json()["version"] == 1
+
+    first = client.patch(
+        f"/api/v1/sessions/{SESSION_ID}",
+        headers=headers,
+        json={"expected_version": 1, "title": "Saved from device one"},
+    )
+    assert first.status_code == 200
+    assert first.json()["version"] == 2
+
+    stale = client.patch(
+        f"/api/v1/sessions/{SESSION_ID}",
+        headers=headers,
+        json={"expected_version": 1, "title": "Stale overwrite from device two"},
+    )
+    assert stale.status_code == 409
+
+    current = client.get(f"/api/v1/sessions/{SESSION_ID}", headers=headers)
+    assert current.status_code == 200
+    assert current.json()["title"] == "Saved from device one"
+    assert current.json()["version"] == 2
 
