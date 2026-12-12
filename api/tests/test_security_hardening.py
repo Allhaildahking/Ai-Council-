@@ -348,3 +348,11 @@ def test_upstash_rate_limiter_fails_closed_when_rest_api_is_unavailable(monkeypa
         assert exc.value.status_code == 503
 
     asyncio.run(exercise())
+
+
+
+def test_public_api_documentation_and_schema_are_disabled():
+    client = TestClient(main.app)
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        response = client.get(path)
+        assert response.status_code == 404
