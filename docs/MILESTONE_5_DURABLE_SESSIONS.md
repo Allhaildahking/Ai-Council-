@@ -24,12 +24,13 @@ All routes require the server-side Council gateway key and a Neon Managed Better
 - Only `user` and `assistant` message roles are accepted. Client-supplied `system` and `developer` turns are rejected.
 - Session endpoints use both network-address and verified-account rate-limit buckets.
 - Reads and writes pass the user's Neon JWT to the Data API, which evaluates RLS.
+- Every session has an integer `version`. Updates require `expected_version`; the Data API filters on both ID and version, while the database trigger increments the version atomically. A stale edit returns HTTP 409 instead of silently overwriting newer history.
 
 ## Remaining work
 
 - Wire Neon sign-in/sign-out into the Next.js workspace.
 - Replace or augment the browser-local archive with the session API.
-- Add conflict handling for simultaneous edits across devices.
+- Add UI conflict handling that lets users refresh or compare a newer server version after HTTP 409.
 - Add a user-facing account/session deletion flow and verify session revocation behavior.
 
 The session API stores conversation history only. It does not enable tool execution, public publishing, financial actions, or autonomous writes.
