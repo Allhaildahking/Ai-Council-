@@ -1,5 +1,4 @@
 from collections.abc import AsyncIterator
-import re
 from typing import Any
 
 from app.providers import complete
@@ -44,16 +43,23 @@ def _is_concise_request(prompt: str) -> bool:
 
 def _clean_visible_answer(content: str, speaker: str) -> str:
     answer = content.strip()
-    # Remove UI identity/role echoes without stripping ordinary bracketed prose.
+    # Parse a bounded leading speaker label without running a regex over model output.
     for _ in range(2):
-        match = re.match(r"^\s*\[([^\]\n]{1,120})\]\s*:?\s*", answer)
-        if not match:
+        if not answer.startswith("["):
             break
-        label = match.group(1).strip().lower()
+        closing = answer.find("]", 1, 122)
+        if closing < 0:
+            break
+        label_text = answer[1:closing]
+        if "\n" in label_text:
+            break
+        label = label_text.strip().lower()
         expected = speaker.strip().lower()
         role_words = ("moderator", "generalist", "skeptic", "strategist", "scriptwriter", "code auditor", "risk manager", "researcher")
         if label == expected or (expected in label and any(role in label for role in role_words)):
-            answer = answer[match.end():].lstrip()
+            answer = answer[closing + 1:].lstrip()
+            if answer.startswith(":"):
+                answer = answer[1:].lstrip()
             continue
         break
     prefixes = (f"[{speaker}]:", f"[{speaker}]", f"{speaker}:", f"**{speaker}**:")
@@ -68,9 +74,10 @@ def _concise_visible_answer(content: str, speaker: str) -> str:
     answer = _clean_visible_answer(content, speaker)
     if answer.startswith(("-", "*", "•")):
         answer = answer[1:].lstrip()
-    match = re.search(r"[.!?](?=\s|$)", answer)
-    if match:
-        answer = answer[:match.end()]
+    for index, character in enumerate(answer):
+        if character in ".!?" and (index + 1 == len(answer) or answer[index + 1].isspace()):
+            answer = answer[:index + 1]
+            break
     return answer.strip()
 
 
