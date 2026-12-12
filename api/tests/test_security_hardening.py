@@ -207,3 +207,144 @@ def test_different_authenticated_users_have_separate_account_buckets(monkeypatch
 
     asyncio.run(exercise())
 
+
+
+def test_upstash_rate_limiter_uses_atomic_rest_script_for_ip_and_user_buckets(monkeypatch):
+    calls = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"result": [1, 0]}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            assert kwargs["timeout"] == 3.0
+            assert kwargs["follow_redirects"] is False
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, *, json, headers):
+            calls.append((url, json, headers))
+            return FakeResponse()
+
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://example.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "test-upstash-token")
+    monkeypatch.setattr(main.httpx, "AsyncClient", FakeClient)
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/council",
+        "headers": [],
+        "client": ("198.51.100.30", 12345),
+        "server": ("testserver", 80),
+        "scheme": "http",
+        "query_string": b"",
+    })
+
+    asyncio.run(main.enforce_shared_rate_limit(
+        request, scope="upstash-test", per_minute=7, per_hour=70,
+        identity="verified-user",
+    ))
+
+    # IP + account buckets, each checked against minute and hour windows.
+    assert len(calls) == 4
+    assert all(url == "https://example.upstash.io" for url, _, _ in calls)
+    assert all(headers == {"Authorization": "Bearer test-upstash-token"} for _, _, headers in calls)
+    assert all(command[0] == "EVAL" for _, command, _ in calls)
+    assert all(command[1] == main._UPSTASH_LIMIT_SCRIPT for _, command, _ in calls)
+    assert {command[6] for _, command, _ in calls} == {60000, 3600000}
+    assert any(":ip:" in command[3] for _, command, _ in calls)
+    assert any(":user:" in command[3] for _, command, _ in calls)
+
+
+def test_upstash_rate_limiter_returns_retry_after_when_bucket_is_full(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"result": [0, 1501]}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://example.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "test-upstash-token")
+    monkeypatch.setattr(main.httpx, "AsyncClient", FakeClient)
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/council",
+        "headers": [],
+        "client": ("198.51.100.31", 12345),
+        "server": ("testserver", 80),
+        "scheme": "http",
+        "query_string": b"",
+    })
+
+    async def exercise():
+        with pytest.raises(HTTPException) as exc:
+            await main.enforce_shared_rate_limit(
+                request, scope="upstash-full", per_minute=1, per_hour=5
+            )
+        assert exc.value.status_code == 429
+        assert exc.value.headers["Retry-After"] == "2"
+
+    asyncio.run(exercise())
+
+
+def test_upstash_rate_limiter_fails_closed_when_rest_api_is_unavailable(monkeypatch):
+    import httpx
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, *args, **kwargs):
+            raise httpx.ConnectError("upstream unavailable")
+
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://example.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "test-upstash-token")
+    monkeypatch.setattr(main.httpx, "AsyncClient", FakeClient)
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/council",
+        "headers": [],
+        "client": ("198.51.100.32", 12345),
+        "server": ("testserver", 80),
+        "scheme": "http",
+        "query_string": b"",
+    })
+
+    async def exercise():
+        with pytest.raises(HTTPException) as exc:
+            await main.enforce_shared_rate_limit(
+                request, scope="upstash-down", per_minute=1, per_hour=5
+            )
+        assert exc.value.status_code == 503
+
+    asyncio.run(exercise())
