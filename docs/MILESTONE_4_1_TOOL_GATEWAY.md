@@ -1,6 +1,6 @@
 # Milestone 4.1 — Tool Gateway and Approval Foundation
 
-**Status:** Foundation in review. This is not a production MCP server or a connected tool executor.
+**Status:** Typed tool contracts and durable Neon approval/identity foundation are implemented. This is not a connected tool executor; all external write adapters remain disabled.
 
 ## Implemented in this milestone
 
@@ -12,8 +12,8 @@
 - `POST /api/v1/approvals` creates a short-lived approval record for an allowlisted consequential action.
 - `POST /api/v1/approvals/{approval_id}/verify` checks the record using its bearer approval token.
 - `POST /api/v1/approvals/{approval_id}/decision` records approve/reject decisions.
-- Approval records expire after 15 minutes; the process-local store is bounded to 500 records and prunes expired entries.
-- Approval decisions do not execute actions. There are no GitHub, YouTube, deployment, or trading write adapters in this milestone.
+- Approval records are persisted in Neon `public.action_approvals`, expire after 15 minutes, and are protected by owner RLS plus a one-time capability token whose SHA-256 hash is stored. Decisions are recorded atomically by a database RPC; approval data survives API restarts.
+- Approval decisions do not execute actions. There are no GitHub, YouTube, deployment, or trading write adapters in this milestone. The approval API requires both the private gateway key and a Neon-verified user JWT.
 - Auto-Summary can be switched off per Council request. The default is ON for multi-round sessions and OFF for one-round quick checks. The preference is stored locally on the device.
 
 ## Approval API contract
@@ -68,7 +68,8 @@ Treat upload, thumbnail, metadata update and playlist insertion as separately re
 
 - MCP server/transport adapter or actual `server/discover` endpoint.
 - Connected OAuth flows or BYOK credential vault.
-- Persistent tasks, approvals, audit log, or cross-process coordination.
+- Persistent project tasks and user-facing activity/audit history. Approval rows are durable, but approval execution outcomes and integration audit events are not yet wired into a complete user-facing workflow.
+- Cross-worker rate-limit coordination in the current deployment until Upstash Redis credentials are configured.
 - Tool execution adapters or frontend approval dialog.
 - On-demand summary of an already completed transcript; enabling Auto-Summary applies to the next Council request.
 
