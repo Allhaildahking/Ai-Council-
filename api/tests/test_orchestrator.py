@@ -3,7 +3,7 @@ import asyncio
 from app import orchestrator
 
 
-def test_each_model_receives_previous_council_replies(monkeypatch):
+def test_each_model_sees_every_reply_before_its_turn(monkeypatch):
     observed = []
 
     async def fake_complete(provider, messages, max_tokens):
@@ -24,23 +24,33 @@ def test_each_model_receives_previous_council_replies(monkeypatch):
                 rounds=2,
                 max_tokens=200,
                 providers=providers,
+                auto_summary=False,
             )
         ]
 
     events = asyncio.run(collect())
     assert [event["type"] for event in events] == [
-        "session_started", "message", "message", "round_summary", "message", "message", "round_summary", "synthesis", "session_finished"
+        "session_started", "message", "message", "message", "message", "session_finished"
     ]
-    assert observed[0][0] == "Model One"
-    assert observed[1][0] == "Model Two"
-    # Round-one replies are independent; no member sees an earlier member's first response.
-    assert not any("[Model One]: Reply from Model One" in item["content"] for item in observed[1][1])
-    # Both round-two providers receive the same complete round-one transcript.
-    for index in (3, 4):
-        assert any("[Model One]: Reply from Model One" in item["content"] for item in observed[index][1])
-        assert any("[Model Two]: Reply from Model Two" in item["content"] for item in observed[index][1])
-    # Both providers see identical context for round two.
-    assert observed[3][1][1:] == observed[4][1][1:]
+    assert [name for name, _ in observed] == [
+        "Model One", "Model Two", "Model One", "Model Two"
+    ]
+
+    def has_reply(call_index, model_name):
+        return any(
+            item["role"] == "assistant" and f"[{model_name}]: Reply from {model_name}" in item["content"]
+            for item in observed[call_index][1]
+        )
+
+    # The second participant sees the first participant's reply immediately.
+    assert has_reply(1, "Model One")
+    # On the next turn, the first participant sees both first-turn replies.
+    assert has_reply(2, "Model One")
+    assert has_reply(2, "Model Two")
+    # The second participant also sees the first participant's new reply.
+    assert has_reply(3, "Model One")
+    assert has_reply(3, "Model Two")
+    assert sum(1 for item in observed[3][1] if item["role"] == "assistant") == 3
 
 
 def test_synthesis_mode_emits_a_chair_summary(monkeypatch):
