@@ -259,7 +259,7 @@ def test_upstash_rate_limiter_uses_atomic_rest_script_for_ip_and_user_buckets(mo
     assert all(headers == {"Authorization": "Bearer test-upstash-token"} for _, _, headers in calls)
     assert all(command[0] == "EVAL" for _, command, _ in calls)
     assert all(command[1] == main._UPSTASH_LIMIT_SCRIPT for _, command, _ in calls)
-    assert {command[5] for _, command, _ in calls} == {60000, 3600000}
+    assert {int(command[5]) for _, command, _ in calls} == {60000, 3600000}
     assert any(":ip:" in command[3] for _, command, _ in calls)
     assert any(":user:" in command[3] for _, command, _ in calls)
 
