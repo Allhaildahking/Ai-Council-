@@ -18,12 +18,16 @@ MODE_GUIDANCE = {
 
 
 def _is_small_talk_prompt(prompt: str) -> bool:
-    normalized = re.sub(r"[^a-z0-9' ]+", " ", prompt.lower()).strip()
-    normalized = re.sub(r"\s+", " ", normalized)
+    lowered = prompt.lower().replace("'", "")
+    normalized = "".join(
+        character if character.isalnum() or character.isspace() else " "
+        for character in lowered
+    )
+    normalized = " ".join(normalized.split())
     greetings = {
         "hi", "hello", "hey", "hiya", "howdy", "good morning", "good afternoon",
-        "good evening", "what's up", "whats up", "how are you", "how are you doing",
-        "how's it going", "hows it going", "thanks", "thank you", "good night",
+        "good evening", "whats up", "how are you", "how are you doing",
+        "hows it going", "thanks", "thank you", "good night",
     }
     return normalized in greetings
 
