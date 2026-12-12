@@ -29,15 +29,18 @@ def test_each_model_receives_previous_council_replies(monkeypatch):
 
     events = asyncio.run(collect())
     assert [event["type"] for event in events] == [
-        "session_started", "message", "message", "round_summary", "message", "message", "round_summary", "session_finished"
+        "session_started", "message", "message", "round_summary", "message", "message", "round_summary", "synthesis", "session_finished"
     ]
     assert observed[0][0] == "Model One"
     assert observed[1][0] == "Model Two"
     # Round-one replies are independent; no member sees an earlier member's first response.
     assert not any("[Model One]: Reply from Model One" in item["content"] for item in observed[1][1])
-    # Round two receives the complete first-round transcript.
-    assert any("[Model One]: Reply from Model One" in item["content"] for item in observed[2][1])
-    assert any("[Model Two]: Reply from Model Two" in item["content"] for item in observed[2][1])
+    # Both round-two providers receive the same complete round-one transcript.
+    for index in (3, 4):
+        assert any("[Model One]: Reply from Model One" in item["content"] for item in observed[index][1])
+        assert any("[Model Two]: Reply from Model Two" in item["content"] for item in observed[index][1])
+    # Model Two cannot see Model One's answer from the same round.
+    assert not any("[Model One]: Reply from Model One" in item["content"] for item in observed[4][1])
 
 
 def test_synthesis_mode_emits_a_chair_summary(monkeypatch):
@@ -71,6 +74,36 @@ def test_synthesis_mode_emits_a_chair_summary(monkeypatch):
     assert len(calls) == 4  # two member replies, one round summary, one final decision synthesis
     assert any("[Model One]: Output by Model One" in item["content"] for item in calls[-1][1])
 
+
+
+def test_open_council_always_emits_final_synthesis(monkeypatch):
+    calls = []
+
+    async def fake_complete(provider, messages, max_tokens):
+        calls.append(messages)
+        return "A supported answer."
+
+    monkeypatch.setattr(orchestrator, "complete", fake_complete)
+    providers = [{"id": "one", "name": "Model One", "model": "one"}]
+
+    async def collect():
+        return [
+            event async for event in orchestrator.run_council(
+                prompt="Explain the trade-offs.",
+                mode="open_council",
+                rounds=1,
+                max_tokens=200,
+                providers=providers,
+                auto_summary=False,
+            )
+        ]
+
+    events = asyncio.run(collect())
+    assert [event["type"] for event in events] == [
+        "session_started", "message", "synthesis", "session_finished"
+    ]
+    assert len(calls) == 2
+    assert "strongest objection" in calls[-1][0]["content"].lower()
 
 def test_explicit_one_sentence_request_uses_concise_instructions():
     assert orchestrator._is_concise_request("In one short sentence define success")
