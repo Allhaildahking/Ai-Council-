@@ -250,16 +250,16 @@ async def run_council(
                     "No bullets, headings, explanation, or verdict. Do not invent agreement."
                     if concise_synthesis else
                     f"You are the Council Chair, powered by {chair['name']}. "
-                    "Produce a concise final Council synthesis. Separate consensus, disagreement, "
-                    "key trade-offs, and the strongest supported recommendation. Preserve meaningful dissent. "
-                    "Identify what each member contributed and do not invent agreement."
+                    "Write a brief group-chat recap in at most 45 words. State the main takeaway and, "
+                    "only if relevant, one disagreement or caveat. Use natural plain language. "
+                    "No headings, bullets, formal report language, or repeated points. Do not invent agreement."
                 ),
             },
             *transcript,
-            {"role": "user", "content": "Write the final council synthesis in one short sentence." if concise_synthesis else "Write the final council synthesis in no more than 180 words. Identify the strongest argument, strongest objection, and unresolved disagreement."},
+            {"role": "user", "content": "Write the final council synthesis in one short sentence." if concise_synthesis else "Write a natural group-chat recap in at most 45 words. Give the main takeaway and one meaningful caveat only if needed. No headings or bullets."},
         ]
         try:
-            content = await complete(chair, synthesis_messages, max_tokens)
+            content = await complete(chair, synthesis_messages, min(max_tokens, 120))
             content = _clean_visible_answer(content, chair["name"])
             if concise_synthesis:
                 content = _concise_visible_answer(content, chair["name"])
