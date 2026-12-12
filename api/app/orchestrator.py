@@ -49,6 +49,34 @@ def _clean_visible_answer(content: str, speaker: str) -> str:
     return answer.strip()
 
 
+def _is_social_message(prompt: str) -> bool:
+    text = prompt.strip().lower()
+    words = re.findall(r"[\w']+", text)
+    if not words or len(words) > 9 or "?" in text:
+        return False
+    request_starters = (
+        "explain", "compare", "analyze", "analyse", "write", "draft", "create",
+        "build", "make", "show", "tell", "teach", "summarize", "summarise",
+        "calculate", "solve", "define", "describe", "list", "find", "give",
+        "what", "why", "how", "who", "when", "where", "which", "can", "could",
+        "would", "should", "is", "are", "do", "does", "did",
+    )
+    return words[0] not in request_starters
+
+
+def _social_visible_answer(content: str, speaker: str) -> str:
+    answer = _clean_visible_answer(content, speaker)
+    if answer.startswith(("-", "*", "•")):
+        answer = answer[1:].lstrip()
+    match = re.search(r"[.!?](?=\s|$)", answer)
+    if match:
+        answer = answer[:match.end()]
+    words = answer.split()
+    if len(words) > 16:
+        answer = " ".join(words[:16]).rstrip(" ,;:-")
+    return answer.strip()
+
+
 def _is_one_word_request(prompt: str) -> bool:
     text = prompt.lower()
     return any(cue in text for cue in ("one word", "in one word", "exactly one word"))
@@ -105,8 +133,10 @@ def _system_prompt(
     total_rounds: int = 1,
     max_tokens: int = 600,
     one_word: bool = False,
+    social: bool = False,
 ) -> str:
     response_shape = (
+        "This is casual conversation, not a debate prompt. Reply with one natural, warm sentence of at most 16 words. Acknowledge the user's actual sentiment or greeting. Do not challenge, psychoanalyze, philosophize about, or turn casual remarks about faith, gratitude, feelings, or everyday life into arguments. Only debate or critique a belief when the user explicitly asks you to. " if social else
         "The user explicitly requested exactly one word. Return one word only, with no punctuation, explanation, greeting, label, or additional text. " if one_word else
         "The user explicitly requested a concise answer. Return exactly one short sentence. "
         "No bullets, headings, speaker labels, explanation, or verdict."
@@ -141,6 +171,7 @@ def _system_prompt(
         + MODE_GUIDANCE.get(mode, MODE_GUIDANCE["open_council"]) + " "
         + _round_guidance(round_number, total_rounds)
         + (" The user's exact one-word instruction overrides every round or role instruction." if one_word else "")
+        + (" This casual conversational turn overrides debate, skeptic, cross-examination, and verdict instructions; do not manufacture disagreement." if social else "")
     )
 
 
@@ -168,9 +199,10 @@ async def run_council(
         for provider in providers:
             concise = _is_concise_request(prompt)
             one_word = _is_one_word_request(prompt)
+            social = not one_word and not concise and _is_social_message(prompt)
             messages = [{
                 "role": "system",
-                "content": _system_prompt(mode, provider["name"], concise, round_number, total_rounds, max_tokens, one_word) + f"\n\nYour assigned council role is {provider.get('role', 'Generalist')}. Apply that perspective without pretending to hold credentials or experiences you do not have.",
+                "content": _system_prompt(mode, provider["name"], concise, round_number, total_rounds, max_tokens, one_word, social) + f"\n\nYour assigned council role is {provider.get('role', 'Generalist')}. Apply that perspective without pretending to hold credentials or experiences you do not have.",
             }]
             # Round one is independent; later rounds receive all completed
             # contributions from earlier rounds, including the moderator notes.
@@ -184,6 +216,8 @@ async def run_council(
                 content = _clean_visible_answer(content, provider["name"])
                 if one_word:
                     content = _one_word_visible_answer(content, provider["name"])
+                elif social:
+                    content = _social_visible_answer(content, provider["name"])
                 elif concise:
                     content = _concise_visible_answer(content, provider["name"])
                 successful_providers.append(provider)
