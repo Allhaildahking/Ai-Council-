@@ -280,6 +280,6 @@ async def run_council(
             yield {"type": "synthesis", "model_id": chair["id"], "model_name": chair["name"], "content": content}
         except Exception as exc:
             yield {"type": "provider_error", "model_id": chair["id"], "model_name": chair["name"], "error": f"Synthesis failed: {str(exc)[:250]}"}
-    elif mode in ("decision", "synthesis"):
+    elif mode in ("decision", "synthesis") and not successful_providers:
         yield {"type": "provider_error", "model_name": "Council Chair", "error": "Synthesis unavailable because no provider returned a successful response."}
     yield {"type": "session_finished"}
