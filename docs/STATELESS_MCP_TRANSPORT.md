@@ -8,7 +8,7 @@
 - Path: `/mcp`
 - Protocol: Model Context Protocol `2026-07-28`
 - Transport: stateless Streamable HTTP
-- Authentication: existing Council gateway secret when configured; set `REQUIRE_GATEWAY_SECRET=true` in hosted environments.
+- Authentication: server-side Council gateway secret; the endpoint fails closed when the secret is missing. Keep `REQUIRE_GATEWAY_SECRET=true` in hosted environments.
 
 The transport does not create an MCP session, issue a session ID, or depend on sticky routing. Every request carries protocol metadata in `params._meta`.
 
@@ -57,14 +57,14 @@ Unknown tool names return a JSON-RPC invalid-params error. Tool calls with unexp
 - The endpoint exposes no GitHub write, YouTube upload/publish, deployment, exchange-order, or local-code execution adapter.
 - Planned integrations in `api/app/tool_registry.py` are not automatically exposed by MCP.
 - The catalog tool reports those integrations as disabled until a real adapter is implemented and tested.
-- The current approval store is a short-lived, process-local workflow primitive. An approval record is not an execution capability and does not trigger an external action.
-- Do not enable consequential tools until authenticated user ownership, durable approvals, provider credential isolation, idempotency, audit logging, and an explicit human approval UI are implemented.
+- Approval records are stored durably in Neon, scoped by owner RLS, and protected by one-time capability-token hashes. An approval record is not an execution capability and does not trigger an external action.
+- The MCP endpoint has no per-user identity or OAuth authorization server; the gateway key authenticates only the web/API boundary. Do not enable consequential tools until per-user MCP identity, provider credential isolation, execution-time approval revalidation, destination idempotency, immutable audit outcomes, and an explicit human approval UI are implemented.
 
 ## Current limitations
 
 - JSON responses only; the endpoint does not stream MCP SSE responses.
 - No `subscriptions/listen`, resources, prompts, tasks, or notifications.
-- No OAuth authorization server or per-user MCP identity.
+- No OAuth authorization server or per-user MCP identity; browser sign-in is not wired into the Council workspace.
 - The two inspection tools are intentionally read-only and require no tool-level approval.
 
 ## Protocol references
