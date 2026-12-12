@@ -55,7 +55,7 @@ The repository now includes a stateless Streamable HTTP transport at `POST /mcp`
 
 The endpoint requires the Council gateway secret in the hosted deployment, validates protocol/method/name headers against the JSON-RPC request, checks browser Origin against `CORS_ORIGINS`, and applies IP-based rate limits. It does not create transport sessions or issue session IDs. See [Stateless MCP Transport](STATELESS_MCP_TRANSPORT.md) for the wire contract.
 
-The transport does not expose GitHub write, YouTube upload/publish, deployment, exchange-order, or local-code execution. The integration manifest is descriptive only; planned integrations are not callable MCP tools. There is no per-user MCP identity or OAuth authorization server yet. Keep the transport read-only until per-user identity, scoped credentials, durable approvals, idempotency, audit logging and a human approval UI are complete.
+The transport does not expose GitHub write, YouTube upload/publish, deployment, exchange-order, or local-code execution. The integration manifest is descriptive only; planned integrations are not callable MCP tools. There is no per-user MCP identity or OAuth authorization server yet. Keep the transport read-only until per-user MCP identity, scoped credentials, execution-time approval revalidation, destination idempotency, immutable audit outcomes and a human approval UI are complete.
 
 ## YouTube OAuth and partial success
 
