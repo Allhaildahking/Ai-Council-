@@ -24,7 +24,15 @@ from app.mcp_transport import handle_mcp_request
 from app.tool_registry import list_tools
 from app.sessions import SessionConflictError, SessionNotFoundError, SessionStorageError, session_store
 
-app = FastAPI(title="AI Council API", version="0.3.1")
+# Public interactive API documentation is disabled in production. Keep route
+# discovery behind authenticated operational tooling rather than exposing it.
+app = FastAPI(
+    title="AI Council API",
+    version="0.3.1",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if item.strip()]
 app.add_middleware(
     CORSMiddleware,
