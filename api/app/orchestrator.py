@@ -56,7 +56,7 @@ def _is_one_word_request(prompt: str) -> bool:
 
 def _one_word_visible_answer(content: str, speaker: str) -> str:
     answer = _clean_visible_answer(content, speaker)
-    match = re.search(r"[\\w]+(?:[\\'’-][\\w]+)?", answer, flags=re.UNICODE)
+    match = re.search(r"[\w]+(?:['’-][\w]+)?", answer, flags=re.UNICODE)
     return match.group(0) if match else answer[:1]
 
 
@@ -140,6 +140,7 @@ def _system_prompt(
         + response_shape + " "
         + MODE_GUIDANCE.get(mode, MODE_GUIDANCE["open_council"]) + " "
         + _round_guidance(round_number, total_rounds)
+        + (" The user's exact one-word instruction overrides every round or role instruction." if one_word else "")
     )
 
 
