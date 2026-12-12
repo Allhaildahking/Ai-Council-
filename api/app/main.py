@@ -93,9 +93,17 @@ async def _consume_upstash(key: str, limit: int, window_ms: int) -> int | None:
 
 
 async def enforce_shared_rate_limit(
-    request: Request, *, scope: str, per_minute: int, per_hour: int
+    request: Request, *, scope: str, per_minute: int, per_hour: int,
+    identity: str | None = None,
 ) -> None:
+    # Keep both network and verified-account buckets. A user changing networks
+    # cannot reset their account quota, while one noisy client IP remains bounded.
     client_key = _client_key(request)
+    bucket_keys = [f"{scope}:ip:{client_key}"]
+    if identity:
+        identity_hash = __import__("hashlib").sha256(identity.encode("utf-8")).hexdigest()
+        bucket_keys.append(f"{scope}:user:{identity_hash}")
+
     redis_url = os.getenv("UPSTASH_REDIS_REST_URL", "").strip()
     redis_token = os.getenv("UPSTASH_REDIS_REST_TOKEN", "").strip()
     if bool(redis_url) != bool(redis_token):
@@ -104,46 +112,48 @@ async def enforce_shared_rate_limit(
     if redis_configured and not redis_url.startswith("https://"):
         raise HTTPException(status_code=503, detail="Shared rate limiter must use HTTPS.")
     if redis_configured:
-        for limit, window in ((per_minute, 60_000), (per_hour, 3_600_000)):
-            retry_after = await _consume_upstash(
-                f"ai-council:ratelimit:{scope}:{client_key}:{window}",
-                limit,
-                window,
-            )
-            if retry_after:
+        for bucket_key in bucket_keys:
+            for limit, window in ((per_minute, 60_000), (per_hour, 3_600_000)):
+                retry_after = await _consume_upstash(
+                    f"ai-council:ratelimit:{bucket_key}:{window}",
+                    limit,
+                    window,
+                )
+                if retry_after:
+                    raise HTTPException(
+                        status_code=429,
+                        detail="Request rate limit reached. Please wait before retrying.",
+                        headers={"Retry-After": str(retry_after)},
+                    )
+        return
+
+    now = time.monotonic()
+    with _COUNCIL_LIMIT_LOCK:
+        for bucket_key in bucket_keys:
+            starts = _COUNCIL_REQUESTS.get(bucket_key)
+            if starts is None:
+                if len(_COUNCIL_REQUESTS) >= 5000:
+                    stale = [
+                        key for key, values in _COUNCIL_REQUESTS.items()
+                        if not values or values[-1] <= now - 3600
+                    ]
+                    for key in stale:
+                        _COUNCIL_REQUESTS.pop(key, None)
+                if len(_COUNCIL_REQUESTS) >= 5000:
+                    raise HTTPException(status_code=503, detail="Rate limiter capacity reached.")
+                starts = _COUNCIL_REQUESTS[bucket_key]
+            while starts and starts[0] <= now - 3600:
+                starts.popleft()
+            minute_count = sum(1 for started in starts if started > now - 60)
+            if minute_count >= per_minute or len(starts) >= per_hour:
+                retry_after = 60 if minute_count >= per_minute else 3600
                 raise HTTPException(
                     status_code=429,
                     detail="Request rate limit reached. Please wait before retrying.",
                     headers={"Retry-After": str(retry_after)},
                 )
-        return
-
-    now = time.monotonic()
-    bucket_key = f"{scope}:{client_key}"
-    with _COUNCIL_LIMIT_LOCK:
-        starts = _COUNCIL_REQUESTS.get(bucket_key)
-        if starts is None:
-            if len(_COUNCIL_REQUESTS) >= 5000:
-                stale = [
-                    key for key, values in _COUNCIL_REQUESTS.items()
-                    if not values or values[-1] <= now - 3600
-                ]
-                for key in stale:
-                    _COUNCIL_REQUESTS.pop(key, None)
-            if len(_COUNCIL_REQUESTS) >= 5000:
-                raise HTTPException(status_code=503, detail="Rate limiter capacity reached.")
-            starts = _COUNCIL_REQUESTS[bucket_key]
-        while starts and starts[0] <= now - 3600:
-            starts.popleft()
-        minute_count = sum(1 for started in starts if started > now - 60)
-        if minute_count >= per_minute or len(starts) >= per_hour:
-            retry_after = 60 if minute_count >= per_minute else 3600
-            raise HTTPException(
-                status_code=429,
-                detail="Request rate limit reached. Please wait before retrying.",
-                headers={"Retry-After": str(retry_after)},
-            )
-        starts.append(now)
+        for bucket_key in bucket_keys:
+            _COUNCIL_REQUESTS[bucket_key].append(now)
         if len(_COUNCIL_REQUESTS) > 5000:
             stale = [
                 key for key, values in _COUNCIL_REQUESTS.items()
@@ -301,7 +311,7 @@ def approval_data_api_url() -> str:
 
 @app.post("/api/v1/approvals")
 async def create_approval(request: ApprovalCreateRequest, http_request: Request, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
-    await enforce_shared_rate_limit(http_request, scope="approval-create", per_minute=10, per_hour=50)
+    await enforce_shared_rate_limit(http_request, scope="approval-create", per_minute=10, per_hour=50, identity=user["sub"])
     try:
         return await approval_store.create(
             data_api_url=approval_data_api_url(),
@@ -318,7 +328,7 @@ async def create_approval(request: ApprovalCreateRequest, http_request: Request,
 
 @app.post("/api/v1/approvals/{approval_id}/verify")
 async def get_approval(approval_id: str, request: ApprovalTokenRequest, http_request: Request, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
-    await enforce_shared_rate_limit(http_request, scope="approval-read", per_minute=20, per_hour=100)
+    await enforce_shared_rate_limit(http_request, scope="approval-read", per_minute=20, per_hour=100, identity=user["sub"])
     try:
         return await approval_store.get(
             data_api_url=approval_data_api_url(),
@@ -333,7 +343,7 @@ async def get_approval(approval_id: str, request: ApprovalTokenRequest, http_req
 
 @app.post("/api/v1/approvals/{approval_id}/decision")
 async def decide_approval(approval_id: str, request: ApprovalDecisionRequest, http_request: Request, _: None = Depends(require_gateway), user: dict = Depends(require_user)):
-    await enforce_shared_rate_limit(http_request, scope="approval-decision", per_minute=10, per_hour=40)
+    await enforce_shared_rate_limit(http_request, scope="approval-decision", per_minute=10, per_hour=40, identity=user["sub"])
     try:
         return await approval_store.decide(
             data_api_url=approval_data_api_url(),
