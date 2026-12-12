@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import os
 import secrets
@@ -101,7 +102,7 @@ async def enforce_shared_rate_limit(
     client_key = _client_key(request)
     bucket_keys = [f"{scope}:ip:{client_key}"]
     if identity:
-        identity_hash = __import__("hashlib").sha256(identity.encode("utf-8")).hexdigest()
+        identity_hash = hashlib.sha256(identity.encode("utf-8")).hexdigest()
         bucket_keys.append(f"{scope}:user:{identity_hash}")
 
     redis_url = os.getenv("UPSTASH_REDIS_REST_URL", "").strip()
