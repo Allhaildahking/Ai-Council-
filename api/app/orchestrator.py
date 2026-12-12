@@ -17,6 +17,17 @@ MODE_GUIDANCE = {
 }
 
 
+def _is_small_talk_prompt(prompt: str) -> bool:
+    normalized = re.sub(r"[^a-z0-9' ]+", " ", prompt.lower()).strip()
+    normalized = re.sub(r"\s+", " ", normalized)
+    greetings = {
+        "hi", "hello", "hey", "hiya", "howdy", "good morning", "good afternoon",
+        "good evening", "what's up", "whats up", "how are you", "how are you doing",
+        "how's it going", "hows it going", "thanks", "thank you", "good night",
+    }
+    return normalized in greetings
+
+
 def _is_concise_request(prompt: str) -> bool:
     text = prompt.lower()
     cues = (
@@ -140,17 +151,30 @@ async def run_council(
     round_offset: int = 0,
     auto_summary: bool = True,
 ) -> AsyncIterator[dict[str, Any]]:
+    small_talk = _is_small_talk_prompt(prompt)
+    effective_rounds = 1 if small_talk else rounds
+    total_rounds = round_offset + effective_rounds
     transcript: list[dict[str, str]] = list(prior_context or []) + [{"role": "user", "content": prompt}]
-    yield {"type": "session_started", "mode": mode, "models": [p["name"] for p in providers]}
+    yield {
+        "type": "session_started",
+        "mode": mode,
+        "models": [p["name"] for p in providers],
+        "rounds": effective_rounds,
+        "round_cap": total_rounds,
+        "small_talk": small_talk,
+    }
     successful_providers: list[dict[str, Any]] = []
-    total_rounds = round_offset + rounds
     for round_number in range(round_offset + 1, total_rounds + 1):
         round_successful: list[dict[str, Any]] = []
         for provider in providers:
-            concise = _is_concise_request(prompt)
+            concise = _is_concise_request(prompt) or small_talk
             messages = [{
                 "role": "system",
-                "content": _system_prompt(mode, provider["name"], concise, round_number, total_rounds, max_tokens) + f"\n\nYour assigned council role is {provider.get('role', 'Generalist')}. Apply that perspective without pretending to hold credentials or experiences you do not have.",
+                "content": (
+                    _system_prompt(mode, provider["name"], concise, round_number, total_rounds, max_tokens)
+                    + (" For this casual greeting or acknowledgement, respond naturally in one brief sentence; do not introduce the council, debate, cross-examine, or list capabilities." if small_talk else "")
+                    + f"\n\nYour assigned council role is {provider.get('role', 'Generalist')}. Apply that perspective without pretending to hold credentials or experiences you do not have."
+                ),
             }]
             # Round one is independent; later rounds see the shared room transcript.
             messages.extend(transcript if (round_number > 1 or prior_context) else [{"role": "user", "content": prompt}])
@@ -179,7 +203,7 @@ async def run_council(
                     "error": str(exc)[:300],
                 }
         # Summarize this completed round before the next round starts.
-        if round_successful and auto_summary and not _is_concise_request(prompt):
+        if round_successful and auto_summary and not (_is_concise_request(prompt) or small_talk):
             moderator = next(
                 (p for p in round_successful if p.get("role") == "Moderator"),
                 round_successful[-1],
@@ -219,7 +243,7 @@ async def run_council(
                     "model_name": moderator["name"],
                     "error": f"Session summary unavailable: {str(exc)[:200]}",
                 }
-    if mode in ("decision", "synthesis") and successful_providers:
+    if mode in ("decision", "synthesis") and successful_providers and not small_talk:
         chair = next((p for p in successful_providers if p.get("role") == "Moderator"), successful_providers[-1])
         concise_synthesis = _is_concise_request(prompt)
         synthesis_messages = [
