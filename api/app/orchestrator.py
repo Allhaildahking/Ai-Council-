@@ -171,6 +171,7 @@ def _system_prompt(
         + MODE_GUIDANCE.get(mode, MODE_GUIDANCE["open_council"]) + " "
         + _round_guidance(round_number, total_rounds)
         + (" The user's exact one-word instruction overrides every round or role instruction." if one_word else "")
+        + (" This casual conversational turn overrides debate, skeptic, cross-examination, and verdict instructions; do not manufacture disagreement." if social else "")
     )
 
 
