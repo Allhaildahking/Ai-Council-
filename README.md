@@ -17,6 +17,7 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 - Per-model output-token limits, round limits and bounded provider retry behaviour.
 - Provider failures are isolated; successful replies remain visible when another provider fails.
 - Device-local session history (up to 30 sessions) for returning to completed discussions.
+- Durable owner-scoped session CRUD API backed by Neon, with transcript size limits and verified-account rate limiting; browser sign-in and cloud-history sync are not wired yet.
 - Responsive dark workspace with participant, session-summary and session-control panels.
 - Typed tool capability catalog, durable per-user approval/audit schema, and RLS ownership policies; no consequential external tool execution yet.
 - Stateless MCP Streamable HTTP endpoint at `/mcp` (protocol `2026-07-28`) with read-only provider and integration-catalog tools. See [MCP transport and safety boundary](docs/STATELESS_MCP_TRANSPORT.md).
@@ -28,7 +29,7 @@ AI Council is being built before its commercial model is decided. Subscription t
 
 ## Important boundaries
 
-- Session history is stored in the current browser's local storage. It is not cloud-synced, shared between devices, or protected by user authentication.
+- The current workspace still stores its session archive in browser local storage; it is not cloud-synced or shared between devices. A durable, owner-scoped Neon session API now exists, but the browser sign-in and sync experience is not wired yet.
 - Neon Managed Better Auth and a separate PostgreSQL project now provide the identity and persistence foundation. Backend auth routes verify Neon JWTs against JWKS; browser sign-in and GitHub OAuth are still being wired up.
 - The current Render API has no Upstash Redis credentials, so its fallback limiter is process-local and does not coordinate across workers or instances. Approval routes additionally apply verified-account buckets, but those are also process-local until Redis is configured. Rate limits are not a replacement for authentication.
 - Provider spend and exact token usage are not consistently exposed by every configured endpoint. The interface does not invent cost figures.

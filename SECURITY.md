@@ -6,6 +6,7 @@ This repository currently has no checkout/payment, coupon, user-upload, or appli
 
 - Gateway-protected routes fail closed when `COUNCIL_GATEWAY_SECRET` is missing. The API and web services use the same server-side secret; it must never be exposed through `NEXT_PUBLIC_*`.
 - Approval create/read/decision endpoints require a Neon-verified user JWT. Approval records are persisted in Neon `public.action_approvals`, protected by owner RLS, and use a one-way SHA-256 hash of a random capability token. The decision RPC checks owner, token hash, pending state, and expiry atomically.
+- Council session CRUD requires a Neon-verified user JWT and is scoped by `council_sessions` owner RLS. The database trigger assigns ownership on insert and preserves it on update; clients cannot choose or transfer `user_id`. Session messages accept only user/assistant roles, and transcripts are bounded to 256 KB.
 - The database trigger overwrites caller-supplied ownership and status, sets creation/expiry timestamps, and clears decision/execution/result fields on insert.
 - Client-provided approval cost estimates are ignored; records say `not calculated by server` until an authoritative server-side cost calculation exists.
 - Client-supplied assistant turns are discarded from prior context. Only user-authored context is accepted. Trusted assistant history must come from server-side persistence before it can be restored.
