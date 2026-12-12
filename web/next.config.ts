@@ -12,6 +12,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  experimental: { cpus: 1 },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
