@@ -146,14 +146,24 @@ async def run_council(
     total_rounds = round_offset + rounds
     for round_number in range(round_offset + 1, total_rounds + 1):
         round_successful: list[dict[str, Any]] = []
+        round_replies: list[tuple[dict[str, Any], str]] = []
+        # Every member in a round sees the same snapshot. This keeps the debate
+        # fair: no provider gets to react to another member's answer from the
+        # current round while its peers are still answering.
+        round_context = list(transcript)
         for provider in providers:
             concise = _is_concise_request(prompt)
             messages = [{
                 "role": "system",
                 "content": _system_prompt(mode, provider["name"], concise, round_number, total_rounds, max_tokens) + f"\n\nYour assigned council role is {provider.get('role', 'Generalist')}. Apply that perspective without pretending to hold credentials or experiences you do not have.",
             }]
-            # Round one is independent; later rounds see the shared room transcript.
-            messages.extend(transcript if (round_number > 1 or prior_context) else [{"role": "user", "content": prompt}])
+            # Round one is independent; later rounds receive all completed
+            # contributions from earlier rounds, including the moderator notes.
+            messages.extend(
+                round_context
+                if (round_number > 1 or prior_context)
+                else [{"role": "user", "content": prompt}]
+            )
             try:
                 content = await complete(provider, messages, max_tokens)
                 content = _clean_visible_answer(content, provider["name"])
@@ -161,7 +171,7 @@ async def run_council(
                     content = _concise_visible_answer(content, provider["name"])
                 successful_providers.append(provider)
                 round_successful.append(provider)
-                transcript.append({"role": "assistant", "content": f"[{provider['name']}]: {content}"})
+                round_replies.append((provider, content))
                 yield {
                     "type": "message",
                     "round": round_number,
@@ -178,7 +188,13 @@ async def run_council(
                     "model_name": provider["name"],
                     "error": str(exc)[:300],
                 }
-        # Summarize this completed round before the next round starts.
+        # Publish all round replies to the shared transcript only after every
+        # provider has answered, so each member gets equal context next round.
+        for provider, content in round_replies:
+            transcript.append({
+                "role": "assistant",
+                "content": f"[{provider['name']}]: {content}",
+            })
         if round_successful and auto_summary and not _is_concise_request(prompt):
             moderator = next(
                 (p for p in round_successful if p.get("role") == "Moderator"),
@@ -211,6 +227,10 @@ async def run_council(
                     "used_fallback": bool(moderator.get("used_fallback", False)),
                     "content": summary_content,
                 }
+                transcript.append({
+                    "role": "assistant",
+                    "content": f"[Council Moderator, Round {round_number}]: {summary_content}",
+                })
             except Exception as exc:
                 yield {
                     "type": "summary_error",
@@ -219,7 +239,7 @@ async def run_council(
                     "model_name": moderator["name"],
                     "error": f"Session summary unavailable: {str(exc)[:200]}",
                 }
-    if mode in ("decision", "synthesis") and successful_providers:
+    if successful_providers:
         chair = next((p for p in successful_providers if p.get("role") == "Moderator"), successful_providers[-1])
         concise_synthesis = _is_concise_request(prompt)
         synthesis_messages = [
@@ -230,8 +250,9 @@ async def run_council(
                     "No bullets, headings, explanation, or verdict. Do not invent agreement."
                     if concise_synthesis else
                     f"You are the Council Chair, powered by {chair['name']}. "
-                    "Produce a concise decision brief. Separate consensus, disagreement, key trade-offs, "
-                    "and recommendation. Preserve meaningful dissent. Do not invent agreement."
+                    "Produce a concise final Council synthesis. Separate consensus, disagreement, "
+                    "key trade-offs, and the strongest supported recommendation. Preserve meaningful dissent. "
+                    "Identify what each member contributed and do not invent agreement."
                 ),
             },
             *transcript,
@@ -242,9 +263,16 @@ async def run_council(
             content = _clean_visible_answer(content, chair["name"])
             if concise_synthesis:
                 content = _concise_visible_answer(content, chair["name"])
-            yield {"type": "synthesis", "model_id": chair["id"], "model_name": chair["name"], "content": content}
+            yield {
+                "type": "synthesis",
+                "model_id": chair["id"],
+                "model_name": chair["name"],
+                "served_model": chair.get("served_model", chair.get("model")),
+                "used_fallback": bool(chair.get("used_fallback", False)),
+                "content": content,
+            }
         except Exception as exc:
             yield {"type": "provider_error", "model_id": chair["id"], "model_name": chair["name"], "error": f"Synthesis failed: {str(exc)[:250]}"}
-    elif mode in ("decision", "synthesis"):
+    else:
         yield {"type": "provider_error", "model_name": "Council Chair", "error": "Synthesis unavailable because no provider returned a successful response."}
     yield {"type": "session_finished"}
