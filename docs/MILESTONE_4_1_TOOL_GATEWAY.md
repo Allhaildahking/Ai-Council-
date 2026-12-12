@@ -1,6 +1,6 @@
 # Milestone 4.1 — Tool Gateway and Approval Foundation
 
-**Status:** Foundation in review. This is not a production MCP server or a connected tool executor.
+**Status:** Typed tool contracts and durable Neon approval/identity foundation are implemented. This is not a connected tool executor; all external write adapters remain disabled.
 
 ## Implemented in this milestone
 
@@ -12,8 +12,8 @@
 - `POST /api/v1/approvals` creates a short-lived approval record for an allowlisted consequential action.
 - `POST /api/v1/approvals/{approval_id}/verify` checks the record using its bearer approval token.
 - `POST /api/v1/approvals/{approval_id}/decision` records approve/reject decisions.
-- Approval records expire after 15 minutes; the process-local store is bounded to 500 records and prunes expired entries.
-- Approval decisions do not execute actions. There are no GitHub, YouTube, deployment, or trading write adapters in this milestone.
+- Approval records are persisted in Neon `public.action_approvals`, expire after 15 minutes, and are protected by owner RLS plus a one-time capability token whose SHA-256 hash is stored. Decisions are recorded atomically by a database RPC; approval data survives API restarts.
+- Approval decisions do not execute actions. There are no GitHub, YouTube, deployment, or trading write adapters in this milestone. The approval API requires both the private gateway key and a Neon-verified user JWT.
 - Auto-Summary can be switched off per Council request. The default is ON for multi-round sessions and OFF for one-round quick checks. The preference is stored locally on the device.
 
 ## Approval API contract
@@ -40,23 +40,22 @@ Verify with `POST /api/v1/approvals/{approval_id}/verify` and body `{"approval_t
 
 ## Security and persistence boundary
 
-The current app has no user authentication, per-user authorization, durable database, or encrypted server-side credential vault. Approval IDs and random bearer tokens provide a short-lived capability check, not user identity. The store is process-local and records are lost on restart or when a request reaches another process. Do not use this foundation as a production multi-user approval service until durable storage, authenticated ownership, audit retention, CSRF/origin protections where relevant, and revocation are implemented.
+Backend user identity is verified through Neon Managed Better Auth via the Neon Data API; the API does not trust unsigned JWT claims. Approval rows are durable in Neon, scoped by owner RLS, and protected by a one-time capability token whose SHA-256 hash is stored. The decision RPC checks owner, token hash, pending status and expiry atomically.
 
-The API's existing gateway-secret behavior is unchanged. If `REQUIRE_GATEWAY_SECRET=true`, the gateway secret must be configured. No OAuth access token or API key is stored by the approval manager.
+The browser sign-in experience is not yet wired into the Council workspace, and no connected account or write adapter is available. Approval creation/verification/decision requires both the private gateway key and a Neon-verified user JWT. The gateway secret is a server-to-server control, not end-user authentication. Keep `REQUIRE_GATEWAY_SECRET=true` in production.
 
-## MCP 2026-07-28 implementation notes
+Do not enable production writes until an execution worker re-checks the exact persisted approval immediately before execution, binds the request hash, enforces destination idempotency, and records immutable outcomes. A user-facing approval flow, audit retention policy, and account/session lifecycle controls still need to ship. No OAuth access token or API key is stored by the approval manager.
 
-When an MCP adapter is added, use stateless Streamable HTTP requests and do not depend on `Mcp-Session-Id` or sticky sessions. The transport contract should include:
+## MCP 2026-07-28 implementation
 
-- `MCP-Protocol-Version: 2026-07-28` on each modern request.
-- `Accept: application/json, text/event-stream` on Streamable HTTP POST requests.
-- `Mcp-Method` and, for named operations, `Mcp-Name`; validate them against the JSON-RPC body.
-- Support the `server/discover` capability/version discovery RPC.
-- For elicitation, return `resultType: "input_required"` with `inputRequests`; the client retries the original call with `inputResponses` and the echoed request state.
-- Keep workflow state in explicit, opaque application task handles, not transport sessions.
-- Do not resume a dropped 2026-07-28 SSE response with `Last-Event-ID`. Re-issue the request with a new JSON-RPC request ID and make side-effecting operations idempotent.
+The repository now includes a stateless Streamable HTTP transport at `POST /mcp`. It supports `server/discover`, `tools/list`, and `tools/call` for exactly two read-only inspection tools:
 
-These are design requirements only; this FastAPI REST service does not yet implement MCP transport.
+- `council.providers.list`
+- `council.integrations.list`
+
+The endpoint requires the Council gateway secret in the hosted deployment, validates protocol/method/name headers against the JSON-RPC request, checks browser Origin against `CORS_ORIGINS`, and applies IP-based rate limits. It does not create transport sessions or issue session IDs. See [Stateless MCP Transport](STATELESS_MCP_TRANSPORT.md) for the wire contract.
+
+The transport does not expose GitHub write, YouTube upload/publish, deployment, exchange-order, or local-code execution. The integration manifest is descriptive only; planned integrations are not callable MCP tools. There is no per-user MCP identity or OAuth authorization server yet. Keep the transport read-only until per-user MCP identity, scoped credentials, execution-time approval revalidation, destination idempotency, immutable audit outcomes and a human approval UI are complete.
 
 ## YouTube OAuth and partial success
 
@@ -66,9 +65,10 @@ Treat upload, thumbnail, metadata update and playlist insertion as separately re
 
 ## Not included
 
-- MCP server/transport adapter or actual `server/discover` endpoint.
+- Additional MCP tools, resources, prompts, tasks, notifications, and OAuth authorization.
 - Connected OAuth flows or BYOK credential vault.
-- Persistent tasks, approvals, audit log, or cross-process coordination.
+- Persistent project tasks and user-facing activity/audit history. Approval rows are durable, but approval execution outcomes and integration audit events are not yet wired into a complete user-facing workflow.
+- Cross-worker rate-limit coordination in the current deployment until Upstash Redis credentials are configured.
 - Tool execution adapters or frontend approval dialog.
 - On-demand summary of an already completed transcript; enabling Auto-Summary applies to the next Council request.
 

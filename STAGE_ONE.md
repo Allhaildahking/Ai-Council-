@@ -15,14 +15,14 @@ Stage One is the usable multi-model council prototype. It proves that several re
 - [x] Preserve reasoning headroom for the configured Flint provider while constraining visible output.
 - [x] Enforce request validation, provider-count limits, round limits and per-model output targets.
 - [x] Protect provider-backed API routes with a server-only gateway secret in the hosted deployment.
-- [x] Add a conservative shared in-process council-start throttle.
+- [x] Add per-IP Council/MCP throttling, with an optional atomic Upstash Redis backend and a bounded process-local fallback.
 - [x] Save and reopen up to 30 completed or interrupted sessions in the current browser.
 - [x] Present provider availability, actual response counts and honest usage limitations without inventing spend or consensus.
 - [x] Provide a responsive, flat dark workspace and automated API/frontend build checks.
 
 ## Stage One boundaries
 
-The session archive is browser-local. It is not cloud persistence, cross-device sync or a private account workspace. There is no database configured for this application, and the app has no user authentication. The hosted web API routes are public and use a process-local shared throttle (six starts per minute and 30 per hour). Gateway authentication prevents direct calls to the provider API, but this throttle is not a durable per-user quota or a substitute for end-user authentication and a shared rate-limit service.
+The session archive is browser-local. It is not cloud persistence, cross-device sync or a private account workspace. Neon Managed Better Auth and the Neon Data API are configured for backend identity verification and durable approval records, but browser sign-in is not wired into the Council workspace and session ownership is not implemented. The hosted Council route remains publicly reachable through the web proxy and is throttled by network address. The current Render API has no Upstash Redis credentials, so the bounded fallback does not coordinate across workers or instances. Approval endpoints additionally apply verified-account buckets, but those are also process-local until Redis is configured. Gateway authentication protects the API from direct unauthenticated provider calls; it does not authenticate end users of the web app.
 
 Provider token usage and billing data are not consistently available across the configured endpoints. The app enforces request-size, provider-count, round and output targets, but it does not claim to provide a dollar-denominated spend ceiling.
 
@@ -30,4 +30,4 @@ Research and trading modes currently shape model instructions only; they do not 
 
 ## Stage Two entry criteria
 
-Before adding project memory, multi-user workspaces or external integrations, add user authentication, database-backed session ownership, durable distributed rate limiting, provider usage/cost accounting where available, and explicit permission/approval controls for connected tools.
+The backend identity and approval foundation is in place. Before opening multi-user workspaces or enabling consequential integrations, complete browser sign-in and sign-out, database-backed session ownership and history, shared Redis rate limiting in production, provider usage/cost accounting where available, and a user-facing permission/approval experience. Keep every external write adapter disabled until an execution worker revalidates the exact durable approval immediately before acting and records an immutable outcome.
