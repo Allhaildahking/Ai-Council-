@@ -22,7 +22,7 @@ from app.orchestrator import run_council
 from app.providers import configured_providers
 from app.mcp_transport import handle_mcp_request
 from app.tool_registry import list_tools
-from app.sessions import SessionNotFoundError, SessionStorageError, session_store
+from app.sessions import SessionConflictError, SessionNotFoundError, SessionStorageError, session_store
 
 app = FastAPI(title="AI Council API", version="0.3.1")
 origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if item.strip()]
@@ -262,6 +262,7 @@ class SessionCreateRequest(BaseModel):
 
 
 class SessionUpdateRequest(BaseModel):
+    expected_version: int = Field(ge=1)
     title: str | None = Field(default=None, min_length=1, max_length=120)
     mode: CouncilMode | None = None
     rounds: int | None = Field(default=None, ge=1, le=5)
@@ -280,7 +281,7 @@ class SessionUpdateRequest(BaseModel):
 
     @model_validator(mode="after")
     def update_must_contain_changes(self):
-        if not self.model_fields_set or all(
+        if all(
             getattr(self, field) is None
             for field in ("title", "mode", "rounds", "status", "transcript")
         ):
@@ -398,6 +399,8 @@ async def update_session(
         )
     except SessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Council session not found.") from exc
+    except SessionConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except SessionStorageError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 

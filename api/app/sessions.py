@@ -13,6 +13,10 @@ class SessionNotFoundError(SessionStorageError):
     pass
 
 
+class SessionConflictError(SessionStorageError):
+    pass
+
+
 class NeonSessionStore:
     @staticmethod
     def _headers(authorization: str, *, prefer: str | None = None) -> dict[str, str]:
@@ -47,7 +51,7 @@ class NeonSessionStore:
                 response = await client.get(
                     f"{data_api_url.rstrip('/')}/council_sessions",
                     params={
-                        "select": "id,title,mode,rounds,status,created_at,updated_at,last_active_at",
+                        "select": "id,title,mode,rounds,status,version,created_at,updated_at,last_active_at",
                         "order": "updated_at.desc",
                         "limit": str(limit),
                     },
@@ -66,7 +70,7 @@ class NeonSessionStore:
                     f"{data_api_url.rstrip('/')}/council_sessions",
                     params={
                         "id": f"eq.{session_id}",
-                        "select": "id,title,mode,rounds,status,transcript,created_at,updated_at,last_active_at",
+                        "select": "id,title,mode,rounds,status,version,transcript,created_at,updated_at,last_active_at",
                         "limit": "1",
                     },
                     headers=self._headers(authorization),
@@ -87,7 +91,7 @@ class NeonSessionStore:
             async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
                 response = await client.post(
                     f"{data_api_url.rstrip('/')}/council_sessions",
-                    params={"select": "id,title,mode,rounds,status,transcript,created_at,updated_at,last_active_at"},
+                    params={"select": "id,title,mode,rounds,status,version,transcript,created_at,updated_at,last_active_at"},
                     headers=self._headers(authorization, prefer="return=representation"),
                     json=payload,
                 )
@@ -104,20 +108,32 @@ class NeonSessionStore:
         self, *, data_api_url: str, authorization: str,
         session_id: str, payload: dict[str, Any],
     ) -> dict[str, Any]:
+        expected_version = payload.get("expected_version")
+        if not isinstance(expected_version, int) or expected_version < 1:
+            raise SessionStorageError("A valid expected session version is required.")
+        update_payload = {key: value for key, value in payload.items() if key != "expected_version"}
         try:
             async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
                 response = await client.patch(
                     f"{data_api_url.rstrip('/')}/council_sessions",
                     params={
                         "id": f"eq.{session_id}",
-                        "select": "id,title,mode,rounds,status,transcript,created_at,updated_at,last_active_at",
+                        "version": f"eq.{expected_version}",
+                        "select": "id,title,mode,rounds,status,version,transcript,created_at,updated_at,last_active_at",
                     },
                     headers=self._headers(authorization, prefer="return=representation"),
-                    json=payload,
+                    json=update_payload,
                 )
             rows = self._rows(response)
             if len(rows) != 1:
-                raise SessionStorageError("Council session not found.")
+                # RLS hides another user's row. Only report a conflict after
+                # an owner-scoped read proves the session belongs to this user.
+                await self.get(
+                    data_api_url=data_api_url,
+                    authorization=authorization,
+                    session_id=session_id,
+                )
+                raise SessionConflictError("Council session changed since it was loaded. Refresh before saving.")
             return rows[0]
         except SessionStorageError:
             raise
