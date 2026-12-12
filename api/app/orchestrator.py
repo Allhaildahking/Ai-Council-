@@ -106,9 +106,8 @@ def _round_guidance(round_number: int, total_rounds: int) -> str:
         )
     if round_number == 1:
         return (
-            "ROUND 1 — INDEPENDENT OPENING. Answer from your own reasoning before seeing other members. "
-            "State your position, strongest reasons, assumptions, and one uncertainty. Do not anticipate or invent "
-            "what other members will say."
+            "OPENING TURN. Give your own first response to the user. Later participants in this same round will "
+            "see your message and respond to it, so make a clear, useful opening without trying to pre-empt them."
         )
     if round_number == total_rounds:
         return (
@@ -191,11 +190,9 @@ async def run_council(
     total_rounds = round_offset + rounds
     for round_number in range(round_offset + 1, total_rounds + 1):
         round_successful: list[dict[str, Any]] = []
-        round_replies: list[tuple[dict[str, Any], str]] = []
-        # Every member in a round sees the same snapshot. This keeps the debate
-        # fair: no provider gets to react to another member's answer from the
-        # current round while its peers are still answering.
-        round_context = list(transcript)
+        # Participants answer in sequence. Each completed reply is committed
+        # to the shared transcript immediately, so the next participant can
+        # read the user's message and every earlier contribution.
         for provider in providers:
             concise = _is_concise_request(prompt)
             one_word = _is_one_word_request(prompt)
@@ -204,13 +201,9 @@ async def run_council(
                 "role": "system",
                 "content": _system_prompt(mode, provider["name"], concise, round_number, total_rounds, max_tokens, one_word, social) + f"\n\nYour assigned council role is {provider.get('role', 'Generalist')}. Apply that perspective without pretending to hold credentials or experiences you do not have.",
             }]
-            # Round one is independent; later rounds receive all completed
-            # contributions from earlier rounds, including the moderator notes.
-            messages.extend(
-                round_context
-                if (round_number > 1 or prior_context)
-                else [{"role": "user", "content": prompt}]
-            )
+            # Every participant receives the live transcript as it stands
+            # at their turn, including replies already emitted in this round.
+            messages.extend(transcript)
             try:
                 content = await complete(provider, messages, max_tokens)
                 content = _clean_visible_answer(content, provider["name"])
@@ -222,7 +215,10 @@ async def run_council(
                     content = _concise_visible_answer(content, provider["name"])
                 successful_providers.append(provider)
                 round_successful.append(provider)
-                round_replies.append((provider, content))
+                transcript.append({
+                    "role": "assistant",
+                    "content": f"[{provider['name']}]: {content}",
+                })
                 yield {
                     "type": "message",
                     "round": round_number,
@@ -239,13 +235,8 @@ async def run_council(
                     "model_name": provider["name"],
                     "error": str(exc)[:300],
                 }
-        # Publish all round replies to the shared transcript only after every
-        # provider has answered, so each member gets equal context next round.
-        for provider, content in round_replies:
-            transcript.append({
-                "role": "assistant",
-                "content": f"[{provider['name']}]: {content}",
-            })
+        # Replies are already in the shared transcript in the exact order
+        # they were produced; the next round continues from that conversation.
         if round_successful and auto_summary and not _is_concise_request(prompt):
             moderator = next(
                 (p for p in round_successful if p.get("role") == "Moderator"),
