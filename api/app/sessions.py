@@ -51,7 +51,7 @@ class NeonSessionStore:
                 response = await client.get(
                     f"{data_api_url.rstrip('/')}/council_sessions",
                     params={
-                        "select": "id,title,mode,rounds,status,created_at,updated_at,last_active_at",
+                        "select": "id,title,mode,rounds,status,version,created_at,updated_at,last_active_at",
                         "order": "updated_at.desc",
                         "limit": str(limit),
                     },
@@ -91,7 +91,7 @@ class NeonSessionStore:
             async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
                 response = await client.post(
                     f"{data_api_url.rstrip('/')}/council_sessions",
-                    params={"select": "id,title,mode,rounds,status,transcript,created_at,updated_at,last_active_at"},
+                    params={"select": "id,title,mode,rounds,status,version,transcript,created_at,updated_at,last_active_at"},
                     headers=self._headers(authorization, prefer="return=representation"),
                     json=payload,
                 )
