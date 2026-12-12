@@ -9,6 +9,10 @@ class SessionStorageError(RuntimeError):
     pass
 
 
+class SessionNotFoundError(SessionStorageError):
+    pass
+
+
 class NeonSessionStore:
     @staticmethod
     def _headers(authorization: str, *, prefer: str | None = None) -> dict[str, str]:
@@ -69,7 +73,7 @@ class NeonSessionStore:
                 )
             rows = self._rows(response)
             if len(rows) != 1:
-                raise SessionStorageError("Council session not found.")
+                raise SessionNotFoundError("Council session not found.")
             return rows[0]
         except SessionStorageError:
             raise
