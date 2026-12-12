@@ -136,7 +136,7 @@ def test_session_records_are_isolated_by_authenticated_owner(session_client):
     assert client.patch(
         f"/api/v1/sessions/{SESSION_ID}",
         headers=other_user,
-        json={"title": "Takeover"},
+        json={"expected_version": 1, "title": "Takeover"},
     ).status_code == 404
     assert client.delete(
         f"/api/v1/sessions/{SESSION_ID}", headers=other_user
