@@ -13,7 +13,7 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 - Debate, open council, research, expert, decision, autonomous and trading-council prompt modes.
 - Server-sent event streaming and a user interrupt control.
 - Private server-to-server gateway authentication for provider-backed endpoints.
-- Best-effort shared in-process throttle of six council starts per minute and 30 per hour.
+- Per-IP request throttling for Council and MCP routes; approval create/read/decision routes also enforce a second quota keyed to the verified Neon user. Upstash Redis provides cross-worker atomic limits when configured; otherwise the API uses a bounded process-local fallback.
 - Per-model output-token limits, round limits and bounded provider retry behaviour.
 - Provider failures are isolated; successful replies remain visible when another provider fails.
 - Device-local session history (up to 30 sessions) for returning to completed discussions.
@@ -30,7 +30,7 @@ AI Council is being built before its commercial model is decided. Subscription t
 
 - Session history is stored in the current browser's local storage. It is not cloud-synced, shared between devices, or protected by user authentication.
 - Neon Managed Better Auth and a separate PostgreSQL project now provide the identity and persistence foundation. Backend auth routes verify Neon JWTs against JWKS; browser sign-in and GitHub OAuth are still being wired up.
-- The request throttle is process-local and shared by visitors; it is not a durable per-user quota or a replacement for authentication.
+- The current Render API has no Upstash Redis credentials, so its fallback limiter is process-local and does not coordinate across workers or instances. Approval routes additionally apply verified-account buckets, but those are also process-local until Redis is configured. Rate limits are not a replacement for authentication.
 - Provider spend and exact token usage are not consistently exposed by every configured endpoint. The interface does not invent cost figures.
 - The moderator panel reports actual response and provider-failure counts. It does not claim consensus or fabricate a moderator model.
 - The autonomous mode is currently a bounded single council run, not an unrestricted agent loop.
