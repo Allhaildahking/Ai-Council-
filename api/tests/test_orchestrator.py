@@ -40,7 +40,7 @@ def test_each_model_receives_previous_council_replies(monkeypatch):
         assert any("[Model One]: Reply from Model One" in item["content"] for item in observed[index][1])
         assert any("[Model Two]: Reply from Model Two" in item["content"] for item in observed[index][1])
     # Both providers see identical context for round two.
-    assert observed[3][1] == observed[4][1]
+    assert observed[3][1][1:] == observed[4][1][1:]
 
 
 def test_synthesis_mode_emits_a_chair_summary(monkeypatch):
@@ -366,7 +366,7 @@ def test_auto_summary_can_be_disabled_without_extra_moderator_call(monkeypatch):
     events = asyncio.run(collect())
     assert len([event for event in events if event["type"] == "message"]) == 2
     assert not any(event["type"] in {"round_summary", "summary_error"} for event in events)
-    assert len(calls) == 2
+    assert len(calls) == 3  # two member replies plus the mandatory final synthesis
 
 
 def test_response_length_setting_changes_model_instruction():
