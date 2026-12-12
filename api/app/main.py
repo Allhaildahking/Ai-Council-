@@ -6,13 +6,15 @@ import secrets
 import threading
 import time
 from collections import defaultdict, deque
+from typing import Literal
+from uuid import UUID
 
 import httpx
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.approvals import ApprovalError, ApprovalStorageError, approval_store
 from app.auth import require_user
@@ -20,6 +22,7 @@ from app.orchestrator import run_council
 from app.providers import configured_providers
 from app.mcp_transport import handle_mcp_request
 from app.tool_registry import list_tools
+from app.sessions import SessionNotFoundError, SessionStorageError, session_store
 
 app = FastAPI(title="AI Council API", version="0.3.1")
 origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if item.strip()]
@@ -210,6 +213,83 @@ class ApprovalDecisionRequest(ApprovalTokenRequest):
     decision: str = Field(pattern="^(approved|rejected)$")
 
 
+CouncilMode = Literal["debate", "open_council", "research", "expert", "decision", "autonomous", "trading_council"]
+SessionStatus = Literal["active", "completed", "interrupted"]
+
+
+class SessionMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=12000)
+
+    @field_validator("content")
+    @classmethod
+    def session_message_must_not_be_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Session messages must contain non-whitespace text.")
+        return cleaned
+
+
+def _validate_transcript_size(messages: list[SessionMessage]) -> None:
+    encoded = json.dumps(
+        [message.model_dump() for message in messages],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    if len(encoded) > 256 * 1024:
+        raise ValueError("Session transcript exceeds the 256 KB limit.")
+
+
+class SessionCreateRequest(BaseModel):
+    title: str = Field(default="New session", min_length=1, max_length=120)
+    mode: CouncilMode = "open_council"
+    rounds: int = Field(default=1, ge=1, le=5)
+    status: SessionStatus = "active"
+    transcript: list[SessionMessage] = Field(default_factory=list, max_length=100)
+
+    @field_validator("title")
+    @classmethod
+    def session_title_must_not_be_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Session title must contain non-whitespace text.")
+        return cleaned
+
+    @model_validator(mode="after")
+    def transcript_must_fit_storage_limit(self):
+        _validate_transcript_size(self.transcript)
+        return self
+
+
+class SessionUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+    mode: CouncilMode | None = None
+    rounds: int | None = Field(default=None, ge=1, le=5)
+    status: SessionStatus | None = None
+    transcript: list[SessionMessage] | None = Field(default=None, max_length=100)
+
+    @field_validator("title")
+    @classmethod
+    def optional_title_must_not_be_blank(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Session title must contain non-whitespace text.")
+        return cleaned
+
+    @model_validator(mode="after")
+    def update_must_contain_changes(self):
+        if not self.model_fields_set or all(
+            getattr(self, field) is None
+            for field in ("title", "mode", "rounds", "status", "transcript")
+        ):
+            raise ValueError("At least one session field must be supplied.")
+        if self.transcript is not None:
+            _validate_transcript_size(self.transcript)
+        return self
+
+
 @app.get("/api/v1/auth/me")
 async def auth_me(user: dict = Depends(require_user)):
     return {
@@ -218,6 +298,132 @@ async def auth_me(user: dict = Depends(require_user)):
         "name": user.get("name"),
         "email_verified": user.get("email_verified"),
     }
+
+
+def session_data_api_url() -> str:
+    url = os.getenv("NEON_DATA_API_URL", "").strip().rstrip("/")
+    if not url.startswith("https://"):
+        raise HTTPException(status_code=503, detail="Neon session storage is not configured.")
+    return url
+
+
+@app.get("/api/v1/sessions")
+async def list_sessions(
+    http_request: Request,
+    _: None = Depends(require_gateway),
+    user: dict = Depends(require_user),
+):
+    await enforce_shared_rate_limit(
+        http_request, scope="session-list", per_minute=30, per_hour=300,
+        identity=user["sub"],
+    )
+    try:
+        sessions = await session_store.list(
+            data_api_url=session_data_api_url(),
+            authorization=http_request.headers.get("authorization", ""),
+            limit=50,
+        )
+        return {"sessions": sessions}
+    except SessionStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/v1/sessions")
+async def create_session(
+    request: SessionCreateRequest,
+    http_request: Request,
+    _: None = Depends(require_gateway),
+    user: dict = Depends(require_user),
+):
+    await enforce_shared_rate_limit(
+        http_request, scope="session-create", per_minute=10, per_hour=100,
+        identity=user["sub"],
+    )
+    payload = request.model_dump()
+    payload["transcript"] = [message.model_dump() for message in request.transcript]
+    try:
+        return await session_store.create(
+            data_api_url=session_data_api_url(),
+            authorization=http_request.headers.get("authorization", ""),
+            payload=payload,
+        )
+    except SessionStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/v1/sessions/{session_id}")
+async def get_session(
+    session_id: UUID,
+    http_request: Request,
+    _: None = Depends(require_gateway),
+    user: dict = Depends(require_user),
+):
+    await enforce_shared_rate_limit(
+        http_request, scope="session-read", per_minute=30, per_hour=300,
+        identity=user["sub"],
+    )
+    try:
+        return await session_store.get(
+            data_api_url=session_data_api_url(),
+            authorization=http_request.headers.get("authorization", ""),
+            session_id=str(session_id),
+        )
+    except SessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Council session not found.") from exc
+    except SessionStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.patch("/api/v1/sessions/{session_id}")
+async def update_session(
+    session_id: UUID,
+    request: SessionUpdateRequest,
+    http_request: Request,
+    _: None = Depends(require_gateway),
+    user: dict = Depends(require_user),
+):
+    await enforce_shared_rate_limit(
+        http_request, scope="session-update", per_minute=20, per_hour=200,
+        identity=user["sub"],
+    )
+    payload = request.model_dump(exclude_unset=True, exclude_none=True)
+    if "transcript" in payload:
+        payload["transcript"] = [message.model_dump() for message in request.transcript or []]
+    try:
+        return await session_store.update(
+            data_api_url=session_data_api_url(),
+            authorization=http_request.headers.get("authorization", ""),
+            session_id=str(session_id),
+            payload=payload,
+        )
+    except SessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Council session not found.") from exc
+    except SessionStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.delete("/api/v1/sessions/{session_id}")
+async def delete_session(
+    session_id: UUID,
+    http_request: Request,
+    _: None = Depends(require_gateway),
+    user: dict = Depends(require_user),
+):
+    await enforce_shared_rate_limit(
+        http_request, scope="session-delete", per_minute=5, per_hour=30,
+        identity=user["sub"],
+    )
+    try:
+        await session_store.delete(
+            data_api_url=session_data_api_url(),
+            authorization=http_request.headers.get("authorization", ""),
+            session_id=str(session_id),
+        )
+        return {"deleted": True}
+    except SessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Council session not found.") from exc
+    except SessionStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.get("/api/v1/integrations/github")
