@@ -170,3 +170,21 @@ def test_session_update_rejects_empty_patch_and_invalid_session_id(session_clien
     assert client.get(
         "/api/v1/sessions/not-a-uuid", headers=headers
     ).status_code == 422
+
+def test_session_update_requires_optimistic_version(session_client):
+    client, _ = session_client
+    headers = {"Authorization": "Bearer user-a"}
+    created = client.post(
+        "/api/v1/sessions",
+        headers=headers,
+        json={"title": "Versioned session"},
+    )
+    assert created.status_code == 200
+
+    response = client.patch(
+        f"/api/v1/sessions/{SESSION_ID}",
+        headers=headers,
+        json={"title": "Update without version"},
+    )
+    assert response.status_code == 422
+
