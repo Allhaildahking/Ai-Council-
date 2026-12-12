@@ -10,17 +10,31 @@ This repository currently has no checkout/payment, coupon, user-upload, or appli
 - The database trigger overwrites caller-supplied ownership and status, sets creation/expiry timestamps, and clears decision/execution/result fields on insert.
 - Client-provided approval cost estimates are ignored; records say `not calculated by server` until an authoritative server-side cost calculation exists.
 - Client-supplied assistant turns are discarded from prior context. Only user-authored context is accepted. Trusted assistant history must come from server-side persistence before it can be restored.
-- Council and MCP endpoints are throttled by network address. Approval create/read/decision endpoints enforce both network-address and verified-Neon-account buckets; account identifiers are SHA-256 hashed before being used as limiter keys. All routes use an atomic Redis sliding-window limiter when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured. Without Redis, the bounded process-local fallback is not shared across workers or instances. If configured Redis fails, requests fail closed with 503.
+- Council and MCP endpoints are throttled by network address. Approval create/read/decision and session routes enforce both network-address and verified-Neon-account buckets; account identifiers are SHA-256 hashed before being used as limiter keys. When both Upstash REST variables are configured, all protected scopes use atomic Redis sliding windows. If configured Redis fails, requests fail closed with HTTP 503; quota exhaustion returns HTTP 429 and `Retry-After`. Local process memory is used only when both Redis variables are absent.
 - Tool adapters remain disabled. An approval records intent only; it does not execute an external action.
+- CORS is configured with an explicit origin allowlist and restricted methods/headers. API authentication validates bearer sessions through the Neon Data API; it does not trust unsigned JWT claims.
 
-## Deployment state and remaining work
+## Production verification (2026-12-12)
 
-1. The Render API and web services have had `COUNCIL_GATEWAY_SECRET` rotated to the same high-entropy value, and the API's `REQUIRE_GATEWAY_SECRET` is set to `true`. Deploys were triggered for the current main commit to apply the rotation. Verify both deploys become live before relying on the rotated value.
-2. The API service currently has no Upstash Redis credentials. Provision a shared Redis/Upstash REST database and set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` on the API service to activate cross-worker rate limiting. Until then, both IP and account buckets are process-local and do not coordinate across instances.
-3. Neon Managed Auth owns login and OTP. Configure provider-side per-account/IP limits and lockout protections in Neon Auth; this repository does not implement login or OTP endpoints.
-4. Verify the production host denies `/.git/*`, `/.env`, and `/api/.env`; run GitHub secret scanning/push protection and a full history secret scan. A repository audit cannot prove host routing or historical secret safety.
-5. No payment webhooks, coupons, upload endpoint, or application role assignment exist yet. When added: verify provider signatures against the raw body, enforce replay/idempotency, calculate prices server-side, atomically redeem coupons, assign roles server-side, and validate uploaded bytes/size/type/storage ownership.
-6. Keep SQL parameterized and React-escaped. No unsafe SQL construction or raw HTML sink was identified in the audited paths.
+- Render API and web services are both configured in Frankfurt. The API is connected to Upstash Redis primary region `eu-central-1`; the API service has both Redis environment variable names configured.
+- A seven-request production smoke test through the web proxy reached the Council limiter: requests 1–6 passed the limiter and then returned the expected `503 No providers configured`; request 7 returned `429 Request rate limit reached`. Redis then contained the expected minute/hour sliding-window keys. No model-provider request was made by this test.
+- A two-client Redis Lua test used the same one-request quota key. The first independent client was admitted and the second was rejected with the same shared key state. This confirms shared Redis storage/atomic behavior, but it is not a live two-Render-instance test.
+- Render currently reports one API instance on the free plan. A true production cross-instance test requires a second concurrently running API instance; that remains unverified.
+- The complete API test suite passed: `108 passed` (one upstream Starlette/httpx deprecation warning).
+- Production path checks returned 404 for `/.git/config`, `/.env`, `/api/.env`, and `/api/app/main.py`.
+- A tracked-file pattern scan found no obvious provider-token, GitHub-token, private-key, Upstash-token, or gateway-secret assignment. The repository's GitHub Actions workflow also runs Gitleaks over full reachable Git history and CodeQL. The full history scan result should be checked in the latest GitHub Actions run; a local pattern scan is not a substitute.
+- Production `/docs` and `/openapi.json` are publicly reachable. They expose API schema and route names, not credentials. If the project wants to reduce endpoint discovery, disable or protect these docs before public release.
+- Thirty production `/health` requests measured approximately 114 ms minimum, 126.5 ms median, 211.1 ms p95, and 300.2 ms maximum from the audit runner. These are end-to-end public health-check timings, not isolated Redis latency. Render's HTTP latency metrics returned no series in this query.
+
+## Remaining deployment and product work
+
+1. Configure at least one model provider and its corresponding `COUNCIL_PROVIDERS` entry on the API service. Production currently responds that no providers are configured.
+2. Upgrade or otherwise provision a second API instance before claiming production multi-instance behavior; then repeat the shared quota test through two live instances. Do not assume the one-instance test proves multi-instance deployment.
+3. Decide whether public Swagger docs (`/docs` and `/openapi.json`) are acceptable for this release; disable or protect them if route/schema disclosure is undesirable.
+4. Neon Managed Auth owns login and OTP. Configure provider-side per-account/IP limits and lockout protections in Neon Auth; this repository does not implement login or OTP endpoints.
+5. Verify GitHub Actions Gitleaks and CodeQL results on the current main commit. Repository inspection cannot prove host routing or historical secret safety.
+6. No payment webhooks, coupons, upload endpoint, or application role assignment exist yet. When added: verify provider signatures against the raw body, enforce replay/idempotency, calculate prices server-side, atomically redeem coupons, assign roles server-side, and validate uploaded bytes/size/type/storage ownership.
+7. Keep SQL parameterized and React-escaped. No unsafe SQL construction or raw HTML sink was identified in the audited paths.
 
 ## Important boundary
 

@@ -13,7 +13,7 @@ See [Stage One acceptance and boundaries](STAGE_ONE.md) for the shipped checklis
 - Debate, open council, research, expert, decision, autonomous and trading-council prompt modes.
 - Server-sent event streaming and a user interrupt control.
 - Private server-to-server gateway authentication for provider-backed endpoints.
-- Per-IP request throttling for Council and MCP routes; approval create/read/decision routes also enforce a second quota keyed to the verified Neon user. Upstash Redis provides cross-worker atomic limits when configured; otherwise the API uses a bounded process-local fallback.
+- Shared IP request throttling for Council and MCP routes; approval and session routes also enforce verified-Neon-account quotas. Production uses atomic Upstash Redis sliding windows, shared across API workers/instances. Local development uses a bounded process-local fallback only when Redis variables are absent.
 - Per-model output-token limits, round limits and bounded provider retry behaviour.
 - Provider failures are isolated; successful replies remain visible when another provider fails.
 - Device-local session history (up to 30 sessions) for returning to completed discussions.
@@ -30,8 +30,10 @@ AI Council is being built before its commercial model is decided. Subscription t
 ## Important boundaries
 
 - The current workspace still stores its session archive in browser local storage; it is not cloud-synced or shared between devices. A durable, owner-scoped Neon session API now exists, but the browser sign-in and sync experience is not wired yet.
-- Neon Managed Better Auth and a separate PostgreSQL project now provide the identity and persistence foundation. Backend auth routes verify Neon JWTs against JWKS; browser sign-in and GitHub OAuth are still being wired up.
-- The current Render API has no Upstash Redis credentials, so its fallback limiter is process-local and does not coordinate across workers or instances. Approval routes additionally apply verified-account buckets, but those are also process-local until Redis is configured. Rate limits are not a replacement for authentication.
+- Neon Managed Better Auth and a separate PostgreSQL project provide the identity and persistence foundation. Backend auth routes verify Neon JWTs against JWKS; browser sign-in and GitHub OAuth are still being wired up.
+- Production deployment: both Render services run in Frankfurt; the API's Upstash Redis database is in `eu-central-1`. The API service has `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` configured server-side. The 2026-12-12 production smoke test sent seven requests through the web proxy: six reached the application rate-limit check and the seventh was rejected with HTTP 429; two Redis sliding-window keys were observed. See [production rate-limit verification](docs/UPSTASH_RATE_LIMITING.md). Render currently runs one API instance on the free plan, so a multi-instance Render deployment has not yet been exercised.
+- The API currently reports no configured model providers in production. The rate-limit smoke test intentionally used an empty provider selection to avoid consuming model quota; configure provider credentials and `COUNCIL_PROVIDERS` before expecting council responses.
+- Rate limits are not a replacement for authentication. The process-local limiter fallback is not shared across workers and must not be used as production multi-instance protection.
 - Provider spend and exact token usage are not consistently exposed by every configured endpoint. The interface does not invent cost figures.
 - The moderator panel reports actual response and provider-failure counts. It does not claim consensus or fabricate a moderator model.
 - The autonomous mode is currently a bounded single council run, not an unrestricted agent loop.
@@ -70,8 +72,7 @@ GitHub Actions runs the API test suite and the frontend production build on push
 
 ## Deployment
 
-The hosted web client proxies API requests through its own server routes. Configure `API_URL` and `COUNCIL_GATEWAY_SECRET` on the web service; configure the same `COUNCIL_GATEWAY_SECRET`, `REQUIRE_GATEWAY_SECRET=true`, provider credentials and `COUNCIL_PROVIDERS` on the API service. Keep the gateway secret server-side only. Never put provider secrets in browser-exposed `NEXT_PUBLIC_*` variables.
-
+The hosted web client proxies API requests through its own server routes. Configure `API_URL` and `COUNCIL_GATEWAY_SECRET` on the web service; configure the same `COUNCIL_GATEWAY_SECRET`, `REQUIRE_GATEWAY_SECRET=true`, provider credentials, `COUNCIL_PROVIDERS`, and the Upstash REST credentials on the API service. Keep the gateway and Redis secrets server-side only. Never put provider secrets in browser-exposed `NEXT_PUBLIC_*` variables.
 
 ## Neon identity and persistence foundation
 
