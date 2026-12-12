@@ -387,3 +387,21 @@ def test_small_talk_runs_one_brief_round_without_redundant_summaries(monkeypatch
     assert events[-1]["type"] == "session_finished"
     assert all("respond naturally in one brief sentence" in prompt for prompt in calls)
 
+def test_small_talk_in_decision_mode_skips_chair_without_false_error(monkeypatch):
+    async def fake_complete(provider, messages, max_tokens):
+        return "Hello there."
+
+    monkeypatch.setattr(orchestrator, "complete", fake_complete)
+    providers = [{"id": "one", "name": "Model One", "model": "one"}]
+
+    async def collect():
+        return [event async for event in orchestrator.run_council(
+            prompt="Hi", mode="decision", rounds=3, max_tokens=200,
+            providers=providers,
+        )]
+
+    events = asyncio.run(collect())
+    assert any(event["type"] == "message" for event in events)
+    assert not any(event["type"] == "provider_error" for event in events)
+    assert events[-1]["type"] == "session_finished"
+
